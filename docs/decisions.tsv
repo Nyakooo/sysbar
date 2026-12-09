@@ -1,0 +1,6 @@
+ts	phase	decision	why	evidence	result
+2026-12-09T12:45:13Z	frame	Build a native sampler before connecting the desktop service	Shared typed snapshots give the service one source of data and make unavailable hardware explicit	src/lib.rs	in progress
+2026-12-09T12:45:13Z	baseline	Keep existing CPU memory network and fan sampling as the starting point	The repository was empty before the first implementation	tests/metrics.rs	4 tests passed before further changes
+2026-12-09T12:47:40Z	collectors	Sample root filesystem by device number and report optional hardware separately	Avoid counting both partitions and whole disks and preserve missing sensor values	src/disk.rs, src/hardware.rs, tests/metrics.rs	7 tests and live snapshot passed
+2026-12-09T12:53:13Z	protocol	Use typed D-Bus variants and omit unavailable values	The UI must distinguish missing sensors from zero without JSON serialization	src/service.rs	implementation pending build and isolated-session test
+2026-12-09T13:00:39Z	ipc	Verify the first service in a private session bus	Check real metrics and subscriber lifecycle before the desktop client depends on them	scripts/test-dbus.sh, interfaces/io.github.Nyakooo.SysBar1.xml	live snapshot, signal, duplicate instance and idle exit passed

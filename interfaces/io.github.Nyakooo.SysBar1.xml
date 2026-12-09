@@ -1,0 +1,10 @@
+<node>
+  <interface name="io.github.Nyakooo.SysBar1">
+    <method name="GetVersion"><arg type="s" direction="out"/></method>
+    <method name="GetSnapshot"><arg type="a{sv}" direction="out"/></method>
+    <method name="Subscribe"/>
+    <method name="Unsubscribe"/>
+    <method name="GetHealth"><arg type="s" direction="out"/></method>
+    <signal name="MetricsUpdated"/>
+  </interface>
+</node>
