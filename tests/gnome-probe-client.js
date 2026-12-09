@@ -1,0 +1,38 @@
+#!/usr/bin/gjs
+const {Gio, GLib} = imports.gi;
+const proxy = Gio.DBusProxy.new_for_bus_sync(Gio.BusType.SESSION, Gio.DBusProxyFlags.NONE, null,
+    'io.github.Nyakooo.SysBar.Test', '/io/github/Nyakooo/SysBar/Test', 'io.github.Nyakooo.SysBar.Test', null);
+const call = name => proxy.call_sync(name, null, Gio.DBusCallFlags.NONE, 5000, null);
+const state = () => JSON.parse(call('State').deepUnpack()[0]);
+const assert = (test, message) => { if (!test) throw Error(message); };
+let current = state();
+assert(current.present, 'indicator missing');
+assert(/^CPU \d+%$/.test(current.labels.cpu.text), `CPU value not shown: ${current.labels.cpu.text}`);
+assert(/^RAM \d+%$/.test(current.labels.memory.text), `memory value not shown: ${current.labels.memory.text}`);
+assert(current.position === 'right', `wrong initial position: ${current.position}`);
+call('OpenMenu');
+assert(state().menuOpen, 'menu did not open');
+call('CloseMenu');
+assert(!state().menuOpen, 'menu did not close');
+const settings = new Gio.Settings({schema_id: 'io.github.Nyakooo.SysBar'});
+settings.set_boolean('show-cpu', false);
+settings.set_boolean('show-fan', true);
+settings.set_string('panel-position', 'left');
+const loop = new GLib.MainLoop(null, false);
+GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, () => {
+    try {
+        current = state();
+        assert(!current.labels.cpu.visible, 'CPU did not hide');
+        assert(current.position === 'left', `position did not change: ${current.position}`);
+        settings.set_boolean('show-cpu', true);
+        settings.set_boolean('show-fan', false);
+        settings.set_string('panel-position', 'right');
+        print('live panel, menu, visibility and position verified');
+    } catch (error) {
+        printerr(error.message);
+        imports.system.exit(1);
+    }
+    loop.quit();
+    return GLib.SOURCE_REMOVE;
+});
+loop.run();

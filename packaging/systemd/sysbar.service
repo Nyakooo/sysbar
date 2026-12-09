@@ -1,0 +1,9 @@
+[Unit]
+Description=SysBar system monitoring service
+
+[Service]
+Type=dbus
+BusName=io.github.Nyakooo.SysBar
+ExecStart=/usr/bin/sysbar serve
+Restart=on-failure
+RestartSec=5

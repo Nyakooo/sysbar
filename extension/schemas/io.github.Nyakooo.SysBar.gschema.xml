@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="io.github.Nyakooo.SysBar" path="/io/github/Nyakooo/SysBar/">
+    <key name="panel-position" type="s"><choices><choice value="left"/><choice value="center"/><choice value="right"/></choices><default>'right'</default><summary>Panel position</summary></key>
+    <key name="show-cpu" type="b"><default>true</default><summary>Show CPU</summary></key>
+    <key name="show-memory" type="b"><default>true</default><summary>Show memory</summary></key>
+    <key name="show-temperature" type="b"><default>true</default><summary>Show CPU temperature</summary></key>
+    <key name="show-network" type="b"><default>true</default><summary>Show network</summary></key>
+    <key name="show-fan" type="b"><default>false</default><summary>Show fan speed</summary></key>
+    <key name="use-color" type="b"><default>true</default><summary>Color network speeds</summary></key>
+    <key name="binary-units" type="b"><default>false</default><summary>Use binary units</summary></key>
+  </schema>
+</schemalist>

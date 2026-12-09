@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=io.github.Nyakooo.SysBar
+Exec=/usr/bin/sysbar serve
+SystemdService=sysbar.service

@@ -1,0 +1,47 @@
+import Gio from 'gi://Gio';
+import Shell from 'gi://Shell';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+
+const xml = `<node><interface name="io.github.Nyakooo.SysBar.Test">
+<method name="State"><arg type="s" direction="out"/></method>
+<method name="Capture"><arg type="s" direction="in"/></method><method name="OpenMenu"/><method name="CloseMenu"/><method name="Windows"><arg type="s" direction="out"/></method>
+</interface></node>`;
+
+export default class Probe extends Extension {
+    enable() {
+        this._object = Gio.DBusExportedObject.wrapJSObject(xml, this);
+        this._object.export(Gio.DBus.session, '/io/github/Nyakooo/SysBar/Test');
+        this._owner = Gio.bus_own_name_on_connection(Gio.DBus.session, 'io.github.Nyakooo.SysBar.Test', Gio.BusNameOwnerFlags.NONE, null, null);
+    }
+    State() {
+        const indicator = Main.panel.statusArea['sysbar@nyaco.cn'];
+        if (!indicator)
+            return JSON.stringify({present: false});
+        const labels = Object.fromEntries(Object.entries(indicator._labels).map(([name, label]) => [name, {text: label.text, visible: label.visible}]));
+        const parent = indicator.get_parent();
+        const grandparent = parent?.get_parent();
+        return JSON.stringify({present: true, labels, menuOpen: indicator.menu.isOpen,
+            position: grandparent === Main.panel._leftBox ? 'left' : grandparent === Main.panel._centerBox ? 'center' : grandparent === Main.panel._rightBox ? 'right' : 'other'});
+    }
+    CaptureAsync([path], invocation) {
+        const stream = Gio.File.new_for_path(path).replace(null, false, Gio.FileCreateFlags.REPLACE_DESTINATION, null);
+        const screenshot = new Shell.Screenshot();
+        screenshot.screenshot(false, stream, (source, result) => {
+            try {
+                source.screenshot_finish(result);
+                stream.close(null);
+                invocation.return_value(null);
+            } catch (error) { invocation.return_dbus_error('io.github.Nyakooo.SysBar.Test.Error', error.message); }
+        });
+    }
+    Windows() {
+        return JSON.stringify(global.get_window_actors().map(actor => ({title: actor.meta_window?.get_title(), app: actor.meta_window?.get_wm_class()})));
+    }
+    OpenMenu() { Main.panel.statusArea['sysbar@nyaco.cn'].menu.open(); }
+    CloseMenu() { Main.panel.statusArea['sysbar@nyaco.cn'].menu.close(); }
+    disable() {
+        Gio.bus_unown_name(this._owner);
+        this._object.unexport();
+    }
+}

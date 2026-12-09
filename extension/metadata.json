@@ -1,0 +1,9 @@
+{
+  "uuid": "sysbar@nyaco.cn",
+  "name": "SysBar",
+  "description": "Lightweight system metrics in the GNOME top bar",
+  "shell-version": ["50"],
+  "settings-schema": "io.github.Nyakooo.SysBar",
+  "url": "https://github.com/Nyakooo/sysbar",
+  "version-name": "0.1.0"
+}
