@@ -1,4 +1,4 @@
-.PHONY: build test check test-dbus
+.PHONY: build test check test-dbus test-gnome test-package test-user-install install uninstall package
 
 build:
 	cargo build --release --locked
@@ -13,3 +13,21 @@ check:
 
 test-dbus:
 	./scripts/test-dbus.sh
+
+test-gnome:
+	./scripts/test-gnome.sh
+
+package: build
+	./scripts/package.sh
+
+install: build
+	./scripts/user_install.py install
+
+uninstall:
+	./scripts/user_install.py uninstall
+
+test-package:
+	./scripts/test-package.sh
+
+test-user-install:
+	./scripts/test-user-install.sh

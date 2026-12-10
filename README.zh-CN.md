@@ -10,4 +10,4 @@ SysBar 是开发中的 GNOME 顶栏系统监控工具，计划由 Rust 采集服
 
 在安装 Rust stable 的 Linux 上，`make check` 检查格式、运行 Clippy 和单元测试。`make test-dbus` 还需要 `dbus-run-session`、`gdbus` 和 GJS。`scripts/test-gnome.sh` 在隔离的无头 GNOME Shell 50 会话中测试扩展。`cargo run -- snapshot` 输出本机采样，`cargo run -- sensors` 列出可读取的风扇传感器。这些命令不会安装软件。
 
-当前结构和已知缺口见[架构说明](docs/ARCHITECTURE.md)。项目使用 [MIT 许可证](LICENSE)。
+开发包和用户级安装方法见[安装指南](docs/INSTALLATION.md)，当前结构和已知缺口见[架构说明](docs/ARCHITECTURE.md)。项目使用 [MIT 许可证](LICENSE)。

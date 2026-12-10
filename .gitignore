@@ -2,3 +2,5 @@
 /dist/
 
 /extension/schemas/gschemas.compiled
+
+__pycache__/

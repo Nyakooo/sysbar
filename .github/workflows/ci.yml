@@ -21,3 +21,9 @@ jobs:
         run: ./scripts/test-dbus.sh
       - name: Build release
         run: cargo build --release --locked
+      - name: Build and test DEB
+        run: |
+          ./scripts/package.sh
+          ./scripts/test-package.sh
+      - name: Test user installation
+        run: SYSBAR_BINARY="$PWD/target/release/sysbar" ./scripts/test-user-install.sh

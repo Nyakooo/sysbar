@@ -10,4 +10,4 @@ SysBar is an in-development native system monitor for the GNOME top bar. It uses
 
 On Linux with Rust stable, `make check` runs formatting, Clippy and unit tests. `make test-dbus` also needs `dbus-run-session`, `gdbus` and GJS. `scripts/test-gnome.sh` exercises the extension in an isolated headless GNOME Shell 50 session. `cargo run -- snapshot` prints a local sample; `cargo run -- sensors` lists accessible fan sensors. These commands do not install anything.
 
-The [architecture notes](docs/ARCHITECTURE.md) describe the current state and known gaps. Licensed under the [MIT License](LICENSE).
+The [installation guide](docs/INSTALLATION.md) covers development packages and user installs. The [architecture notes](docs/ARCHITECTURE.md) describe the current state and known gaps. Licensed under the [MIT License](LICENSE).
