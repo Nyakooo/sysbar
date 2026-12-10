@@ -20,6 +20,8 @@ GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 3, () => {
         if (!snapshot.cpu_percent || !snapshot.memory_total_bytes)
             throw Error('missing live CPU or memory values');
         print(`CPU ${snapshot.cpu_percent.deepUnpack()}%, memory ${snapshot.memory_total_bytes.deepUnpack()} bytes`);
+        const history = proxy.call_sync('GetHistory', new GLib.Variant('(s)', ['cpu']), Gio.DBusCallFlags.NONE, 5000, null).deepUnpack()[0];
+        if (history.length === 0) throw Error('CPU history is empty');
         call('Unsubscribe');
     } catch (error) {
         printerr(error.message);

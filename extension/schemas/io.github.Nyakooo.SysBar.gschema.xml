@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
   <schema id="io.github.Nyakooo.SysBar" path="/io/github/Nyakooo/SysBar/">
+    <key name="chart-type" type="s"><choices><choice value="network"/><choice value="cpu"/><choice value="memory"/><choice value="disk"/></choices><default>'network'</default><summary>History chart</summary></key>
+    <key name="history-seconds" type="i"><range min="30" max="300"/><default>60</default><summary>History duration</summary></key>
     <key name="panel-position" type="s"><choices><choice value="left"/><choice value="center"/><choice value="right"/></choices><default>'right'</default><summary>Panel position</summary></key>
     <key name="show-cpu" type="b"><default>true</default><summary>Show CPU</summary></key>
     <key name="show-memory" type="b"><default>true</default><summary>Show memory</summary></key>

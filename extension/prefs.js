@@ -27,6 +27,16 @@ export default class SysBarPreferences extends ExtensionPreferences {
         });
         window.connect('close-request', () => { settings.disconnect(changed); return false; });
         group.add(position);
+        const chartTypes = ['network', 'cpu', 'memory', 'disk'];
+        const chart = new Adw.ComboRow({title: 'History chart', model: Gtk.StringList.new(['Network', 'CPU', 'Memory', 'Disk'])});
+        chart.selected = chartTypes.indexOf(settings.get_string('chart-type'));
+        chart.connect('notify::selected', () => settings.set_string('chart-type', chartTypes[chart.selected]));
+        group.add(chart);
+        const durations = [30, 60, 300];
+        const duration = new Adw.ComboRow({title: 'History duration', model: Gtk.StringList.new(['30 seconds', '60 seconds', '5 minutes'])});
+        duration.selected = Math.max(0, durations.indexOf(settings.get_int('history-seconds')));
+        duration.connect('notify::selected', () => settings.set_int('history-seconds', durations[duration.selected]));
+        group.add(duration);
         window.add(page);
     }
 }

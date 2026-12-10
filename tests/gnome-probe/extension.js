@@ -21,7 +21,7 @@ export default class Probe extends Extension {
         const labels = Object.fromEntries(Object.entries(indicator._labels).map(([name, label]) => [name, {text: label.text, visible: label.visible}]));
         const parent = indicator.get_parent();
         const grandparent = parent?.get_parent();
-        return JSON.stringify({present: true, labels, menuOpen: indicator.menu.isOpen,
+        return JSON.stringify({present: true, labels, historyCounts: indicator._history.map(series => series.length), menuOpen: indicator.menu.isOpen,
             position: grandparent === Main.panel._leftBox ? 'left' : grandparent === Main.panel._centerBox ? 'center' : grandparent === Main.panel._rightBox ? 'right' : 'other'});
     }
     CaptureAsync([path], invocation) {

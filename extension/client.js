@@ -76,6 +76,20 @@ export class Client {
             });
     }
 
+    getHistory(metric, callback) {
+        const proxy = this._proxy;
+        if (!proxy) return;
+        proxy.call('GetHistory', new GLib.Variant('(s)', [metric]), Gio.DBusCallFlags.NONE, 5000, this._cancellable,
+            (_source, result) => {
+                try {
+                    const points = proxy.call_finish(result).deepUnpack()[0];
+                    if (!this._cancellable.is_cancelled() && proxy === this._proxy) callback(points);
+                } catch (error) {
+                    if (!this._cancellable.is_cancelled()) console.warn(`SysBar history failed: ${error.message}`);
+                }
+            });
+    }
+
     _vanished() {
         if (this._cancellable.is_cancelled())
             return;

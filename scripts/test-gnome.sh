@@ -35,7 +35,7 @@ dbus-run-session -- sh -eu -c '
     printf "%s\n" "$info"
     printf "%s\n" "$info" | grep -q "State: ACTIVE" || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
     gdbus call --session --dest io.github.Nyakooo.SysBar --object-path /io/github/Nyakooo/SysBar --method io.github.Nyakooo.SysBar1.GetSnapshot | grep -q cpu_percent || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
-    gjs tests/gnome-probe-client.js
+    gjs tests/gnome-probe-client.js || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
     sleep 2
     if [ -n "$SYSBAR_TEST_SCREENSHOT" ]; then
         gdbus call --session --dest io.github.Nyakooo.SysBar.Test --object-path /io/github/Nyakooo/SysBar/Test --method io.github.Nyakooo.SysBar.Test.OpenMenu >/dev/null
@@ -54,7 +54,7 @@ dbus-run-session -- sh -eu -c '
     sleep 6
     new_pid=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.GetConnectionUnixProcessID io.github.Nyakooo.SysBar | sed -n "s/.*uint32 \([0-9][0-9]*\).*/\1/p")
     [ "$service_pid" != "$new_pid" ] || { echo "service did not restart"; exit 1; }
-    gjs tests/gnome-probe-client.js
+    gjs tests/gnome-probe-client.js || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
     gnome-extensions disable sysbar@nyaco.cn
     sleep 2
     info=$(gnome-extensions info sysbar@nyaco.cn)
@@ -64,7 +64,7 @@ dbus-run-session -- sh -eu -c '
     info=$(gnome-extensions info sysbar@nyaco.cn)
     printf "%s\n" "$info" | grep -q "State: ACTIVE" || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
     sleep 2
-    gjs tests/gnome-probe-client.js
+    gjs tests/gnome-probe-client.js || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
     gnome-extensions disable sysbar@nyaco.cn
     sleep 2
     if grep -E "(JS ERROR|TypeError|ReferenceError)" "$XDG_RUNTIME_DIR/shell.log"; then exit 1; fi

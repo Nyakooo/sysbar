@@ -15,6 +15,7 @@ const INTERFACE: &str = "io.github.Nyakooo.SysBar1";
 struct State {
     clients: HashSet<String>,
     sample: Sample,
+    history: HashMap<String, sysbar::history::History<(u64, f64)>>,
 }
 
 struct Service(Arc<Mutex<State>>);
@@ -28,6 +29,15 @@ impl Service {
     fn get_snapshot(&self) -> HashMap<String, OwnedValue> {
         let state = self.0.lock().unwrap();
         snapshot_values(&state.sample)
+    }
+
+    fn get_history(&self, metric: &str) -> Vec<(u64, f64)> {
+        let state = self.0.lock().unwrap();
+        state
+            .history
+            .get(metric)
+            .map(|history| history.iter().copied().collect())
+            .unwrap_or_default()
     }
 
     fn subscribe(&self, #[zbus(header)] header: Header<'_>) -> fdo::Result<()> {
@@ -126,7 +136,31 @@ pub fn run() -> zbus::Result<()> {
         } else {
             idle_since = Instant::now();
             let sample = sampler.sample();
-            state.lock().unwrap().sample = sample;
+            {
+                let mut state = state.lock().unwrap();
+                if let Some(timestamp) = sample.sampled_at_boot_microseconds {
+                    let memory_percent = sample.memory.and_then(|m| {
+                        (m.total > 0).then(|| m.used() as f64 * 100.0 / m.total as f64)
+                    });
+                    for (key, value) in [
+                        ("cpu", sample.cpu_percent),
+                        ("memory", memory_percent),
+                        ("network_rx", sample.rx_per_second),
+                        ("network_tx", sample.tx_per_second),
+                        ("disk_read", sample.disk_read_per_second),
+                        ("disk_write", sample.disk_write_per_second),
+                    ] {
+                        if let Some(value) = value {
+                            state
+                                .history
+                                .entry(key.to_string())
+                                .or_insert_with(|| sysbar::history::History::new(300))
+                                .push((timestamp, value));
+                        }
+                    }
+                }
+                state.sample = sample;
+            }
             connection.emit_signal(None::<&str>, PATH, INTERFACE, "MetricsUpdated", &())?;
         }
         std::thread::sleep(Duration::from_secs(1));

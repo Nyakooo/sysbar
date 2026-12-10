@@ -52,6 +52,35 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
             this.menu.addMenuItem(item);
             this._rows[key] = {item, value, bar};
         }
+        const chartItem = informationItem('sysbar-row');
+        this._chart = new St.DrawingArea({height: 55, x_expand: true});
+        this._history = [[], []];
+        this._historyRequest = 0;
+        this._chart.connect('repaint', area => {
+            const cr = area.get_context();
+            const [width, height] = area.get_surface_size();
+            const histories = this._history;
+            const values = histories.flat().map(point => point[1]);
+            const type = this._settings.get_string('chart-type');
+            const max = ['cpu', 'memory'].includes(type) ? 100 : Math.max(1, ...values);
+            histories.forEach((points, series) => {
+                if (points.length < 2) return;
+                const latest = Math.max(...histories.flat().map(point => point[0]));
+                const span = this._settings.get_int('history-seconds') * 1000000;
+                const colors = series === 0 ? [0.45, 0.72, 0.92] : [0.52, 0.79, 0.62];
+                cr.setSourceRGBA(...colors, 0.9);
+                cr.setLineWidth(1.5);
+                points.forEach((point, index) => {
+                    const x = width * Math.max(0, 1 - (latest - point[0]) / span);
+                    const y = height - point[1] / max * (height - 3);
+                    if (index === 0) cr.moveTo(x, y); else cr.lineTo(x, y);
+                });
+                cr.stroke();
+            });
+            cr.$dispose();
+        });
+        chartItem.add_child(this._chart);
+        this.menu.addMenuItem(chartItem);
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         const monitor = new PopupMenu.PopupMenuItem('Open System Monitor');
         monitor.connect('activate', () => {
@@ -61,8 +90,26 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
         });
         this.menu.addMenuItem(monitor);
         this._settingsChanged = settings.connect('changed', () => this._render());
-        this._client = new Client(snapshot => { this._snapshot = snapshot; this._render(); });
+        this._client = new Client(snapshot => { this._snapshot = snapshot; this._render(); if (snapshot && this.menu.isOpen) this._updateHistory(); });
         this._render();
+    }
+
+    _updateHistory() {
+        const type = this._settings.get_string('chart-type');
+        const metrics = {network: ['network_rx', 'network_tx'], cpu: ['cpu'], memory: ['memory'], disk: ['disk_read', 'disk_write']}[type];
+        const duration = this._settings.get_int('history-seconds');
+        const request = ++this._historyRequest;
+        const now = this._snapshot?.sampled_at_boot_microseconds ?? 0;
+        const history = metrics.map(() => []);
+        let remaining = metrics.length;
+        metrics.forEach((metric, index) => this._client.getHistory(metric, points => {
+            if (!this.menu.isOpen || request !== this._historyRequest || this._settings.get_string('chart-type') !== type || this._settings.get_int('history-seconds') !== duration) return;
+            history[index] = points.filter(point => now >= point[0] && now - point[0] <= duration * 1000000);
+            if (--remaining === 0) {
+                this._history = history;
+                this._chart.queue_repaint();
+            }
+        }));
     }
 
     _render() {

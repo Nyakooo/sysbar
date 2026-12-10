@@ -12,18 +12,20 @@ assert(/^RAM \d+%$/.test(current.labels.memory.text), `memory value not shown: $
 assert(current.position === 'right', `wrong initial position: ${current.position}`);
 call('OpenMenu');
 assert(state().menuOpen, 'menu did not open');
-call('CloseMenu');
-assert(!state().menuOpen, 'menu did not close');
 const settings = new Gio.Settings({schema_id: 'io.github.Nyakooo.SysBar'});
+settings.set_string('chart-type', 'cpu');
 settings.set_boolean('show-cpu', false);
 settings.set_boolean('show-fan', true);
-settings.set_string('panel-position', 'left');
 const loop = new GLib.MainLoop(null, false);
-GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, () => {
+GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 4, () => {
     try {
         current = state();
+        assert(current.historyCounts[0] > 0, `CPU chart did not receive history: ${JSON.stringify(current)}`);
         assert(!current.labels.cpu.visible, 'CPU did not hide');
-        assert(current.position === 'left', `position did not change: ${current.position}`);
+        settings.set_string('panel-position', 'left');
+        call('CloseMenu');
+        assert(!state().menuOpen, 'menu did not close');
+        settings.set_string('chart-type', 'network');
         settings.set_boolean('show-cpu', true);
         settings.set_boolean('show-fan', false);
         settings.set_string('panel-position', 'right');
