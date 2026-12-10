@@ -1,7 +1,7 @@
 mod service;
 
 use std::{env, thread, time::Duration};
-use sysbar::{Sampler, fans_at, physical_interfaces};
+use sysbar::{Sampler, fans_at};
 
 fn main() {
     match env::args().nth(1).as_deref() {
@@ -51,16 +51,42 @@ fn main() {
         }
         Some("sensors") => {
             let fans = fans_at(std::path::Path::new("/sys/class/hwmon"));
-            if fans.is_empty() {
-                println!("No accessible fan sensors");
+            let temperatures =
+                sysbar::hardware::temperatures_at(std::path::Path::new("/sys/class/hwmon"));
+            if fans.is_empty() && temperatures.is_empty() {
+                println!("No accessible hardware sensors");
+            }
+            for sensor in temperatures {
+                println!(
+                    "{} / {}: {:.1} °C",
+                    sensor.chip, sensor.label, sensor.celsius
+                );
             }
             for fan in fans {
                 println!("{} / {}: {} RPM", fan.chip, fan.label, fan.rpm);
             }
         }
         Some("interfaces") => {
-            for interface in physical_interfaces() {
-                println!("{interface}");
+            let mut interfaces: Vec<_> = std::fs::read_dir("/sys/class/net")
+                .into_iter()
+                .flatten()
+                .flatten()
+                .collect();
+            interfaces.sort_by_key(|entry| entry.file_name());
+            for interface in interfaces {
+                let path = interface.path();
+                let state = std::fs::read_to_string(path.join("operstate"))
+                    .unwrap_or_else(|_| "unknown".into());
+                let kind = if path.join("device").exists() {
+                    "physical"
+                } else {
+                    "virtual"
+                };
+                println!(
+                    "{}: {} ({kind})",
+                    interface.file_name().to_string_lossy(),
+                    state.trim()
+                );
             }
         }
         Some("snapshot") => {
