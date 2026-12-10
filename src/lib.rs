@@ -160,6 +160,7 @@ pub struct Sampler {
     previous_disk: Option<(disk::IoCounters, Instant)>,
     memory_time: Option<Instant>,
     disk_capacity_time: Option<Instant>,
+    disk_capacity_pending: Option<std::sync::mpsc::Receiver<Option<disk::Capacity>>>,
     sensor_time: Option<Instant>,
     battery_time: Option<Instant>,
     sample: Sample,
@@ -242,8 +243,27 @@ impl Sampler {
             self.memory_time = Some(now);
         }
         let root = std::path::Path::new("/");
-        if due(self.disk_capacity_time, now, Duration::from_secs(10)) {
-            self.sample.disk = disk::capacity(root);
+        if let Some(receiver) = &self.disk_capacity_pending {
+            match receiver.try_recv() {
+                Ok(capacity) => {
+                    self.sample.disk = capacity;
+                    self.disk_capacity_pending = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.sample.disk = None;
+                    self.disk_capacity_pending = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        if self.disk_capacity_pending.is_none()
+            && due(self.disk_capacity_time, now, Duration::from_secs(10))
+        {
+            let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+            std::thread::spawn(move || {
+                let _ = sender.send(disk::capacity(std::path::Path::new("/")));
+            });
+            self.disk_capacity_pending = Some(receiver);
             self.disk_capacity_time = Some(now);
         }
         if suspended {

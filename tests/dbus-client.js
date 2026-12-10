@@ -17,6 +17,8 @@ GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 3, () => {
     try {
         const snapshot = call('GetSnapshot').deepUnpack()[0];
         if (!updates) throw Error('no update signal received');
+        if (!snapshot.disk_total_bytes || snapshot.disk_total_bytes.deepUnpack() <= 0)
+            throw Error('missing root filesystem capacity');
         if (!snapshot.cpu_percent || !snapshot.memory_total_bytes)
             throw Error('missing live CPU or memory values');
         print(`CPU ${snapshot.cpu_percent.deepUnpack()}%, memory ${snapshot.memory_total_bytes.deepUnpack()} bytes`);
