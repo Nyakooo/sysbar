@@ -12,6 +12,43 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        Some("status") => match service_status() {
+            Ok(true) => println!("SysBar service is running"),
+            Ok(false) => {
+                println!("SysBar service is not running");
+                std::process::exit(1);
+            }
+            Err(error) => {
+                eprintln!("Session D-Bus unavailable: {error}");
+                std::process::exit(1);
+            }
+        },
+        Some("doctor") => {
+            println!(
+                "Linux system interfaces: {}",
+                if std::path::Path::new("/proc/stat").is_file() {
+                    "available"
+                } else {
+                    "unavailable"
+                }
+            );
+            println!(
+                "Session D-Bus: {}",
+                match service_status() {
+                    Ok(true) => "available; service running",
+                    Ok(false) => "available; service idle",
+                    Err(_) => "unavailable",
+                }
+            );
+            println!(
+                "Desktop session: {}",
+                env::var("XDG_CURRENT_DESKTOP").unwrap_or_else(|_| "unknown".into())
+            );
+            println!(
+                "Session type: {}",
+                env::var("XDG_SESSION_TYPE").unwrap_or_else(|_| "unknown".into())
+            );
+        }
         Some("sensors") => {
             let fans = fans_at(std::path::Path::new("/sys/class/hwmon"));
             if fans.is_empty() {
@@ -33,7 +70,7 @@ fn main() {
             println!("{:#?}", sampler.sample());
         }
         None | Some("--help" | "-h") => println!(
-            "SysBar {}\n\nUsage: sysbar [--help|--version|snapshot|interfaces|sensors|serve]",
+            "SysBar {}\n\nUsage: sysbar [--help|--version|snapshot|interfaces|sensors|status|doctor|serve]",
             env!("CARGO_PKG_VERSION")
         ),
         Some(command) => {
@@ -41,4 +78,11 @@ fn main() {
             std::process::exit(2);
         }
     }
+}
+
+fn service_status() -> zbus::Result<bool> {
+    let connection = zbus::blocking::Connection::session()?;
+    let bus = zbus::blocking::fdo::DBusProxy::new(&connection)?;
+    bus.name_has_owner("io.github.Nyakooo.SysBar".try_into()?)
+        .map_err(Into::into)
 }

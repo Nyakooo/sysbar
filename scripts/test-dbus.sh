@@ -4,6 +4,10 @@ cd "$(dirname "$0")/.."
 cargo build --locked
 export GIO_USE_VFS=local
 exec dbus-run-session -- sh -eu -c '
+    if target/debug/sysbar status > /dev/null; then
+        echo "status reported a service before startup" >&2; exit 1
+    fi
+    target/debug/sysbar doctor | grep -q "available; service idle"
     target/debug/sysbar serve &
     pid=$!
     trap "kill $pid 2>/dev/null || true" EXIT
@@ -13,6 +17,8 @@ exec dbus-run-session -- sh -eu -c '
         [ "$i" -lt 50 ] || { echo "service did not start" >&2; exit 1; }
         sleep 0.1
     done
+    target/debug/sysbar status | grep -q "service is running"
+    target/debug/sysbar doctor | grep -q "available; service running"
     xml=$(mktemp)
     gdbus introspect --xml --session --dest io.github.Nyakooo.SysBar --object-path /io/github/Nyakooo/SysBar > "$xml"
     python3 scripts/check-interface.py interfaces/io.github.Nyakooo.SysBar1.xml "$xml"
