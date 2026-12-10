@@ -11,6 +11,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install D-Bus test tools
         run: sudo apt-get update && sudo apt-get install -y gjs dbus-x11
+      - name: Check extension and schemas
+        run: ./scripts/check-extension.sh
       - name: Check formatting
         run: cargo fmt --check
       - name: Check Rust

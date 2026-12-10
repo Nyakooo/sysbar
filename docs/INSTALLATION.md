@@ -4,7 +4,7 @@ SysBar is still under development. The current extension targets GNOME Shell 50;
 
 ## Build a DEB
 
-Install Rust stable, the Rust formatting and Clippy components, `dpkg-dev`, `binutils`, `libglib2.0-bin`, and Python 3. Then run:
+Install Rust stable, the Rust formatting and Clippy components, `dpkg-dev`, `binutils`, `libglib2.0-bin`, Node.js (for JavaScript syntax checks), and Python 3. Then run:
 
 ```sh
 make check
