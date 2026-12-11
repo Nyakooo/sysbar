@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2
+
+- Add a separate top bar setting for the gap between icons and values.
+
 ## 0.3.1
 
 - Retry transient D-Bus handshake failures while the service remains online.

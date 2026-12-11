@@ -37,7 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/Nyakooo/sysbar/master/scripts/insta
 ```sh
 make check
 make package
-sudo apt install ./dist/sysbar_0.3.1_amd64.deb
+sudo apt install ./dist/sysbar_0.3.2_amd64.deb
 ```
 
 示例包适用于 amd64；其他架构请使用对应的包。安装后，在自己的 GNOME 用户会话中启用扩展：

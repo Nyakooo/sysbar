@@ -255,8 +255,10 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
         const spacing = this._settings.get_int('module-spacing');
         const style = `spacing: ${spacing}px; font-size: ${fontSize || 12}px;`;
         if (this._box.style !== style) this._box.style = style;
+        const iconStyle = `spacing: ${this._settings.get_int('icon-spacing')}px;`;
         this._offline.visible = !s;
         for (const key of defaults) {
+            if (this._modules[key].style !== iconStyle) this._modules[key].style = iconStyle;
             const setting = ['upload', 'download'].includes(key) ? 'network' : key;
             const visible = !!s && this._settings.get_boolean(`show-${setting}`) && !(aggregate && key === 'download') && (key !== 'fan' || Number.isFinite(s?.fan_rpm)) && (key !== 'gpu' || Number.isFinite(s?.gpu_percent)) && (key !== 'battery' || Number.isFinite(s?.battery_percent));
             this._modules[key].visible = visible;

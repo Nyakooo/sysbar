@@ -58,7 +58,7 @@ jobs:
           sha256sum ./*.deb > SHA256SUMS
           cat > RELEASE-NOTES.md <<'NOTES'
           ## What's included
-          SysBar displays CPU, memory, temperature, network and available fan speeds in the GNOME top bar. This release improves recovery from D-Bus handshake failures, skips redundant panel updates between samples, and restores disk I/O rates in CLI snapshots on supported filesystems. Panel icons sit closer to their values.
+          SysBar displays CPU, memory, temperature, network and available fan speeds in the GNOME top bar. This release adds an independent icon and value spacing setting on the Top Bar preferences page.
 
           ## Installation
           Download the DEB matching your architecture and install it with `sudo apt install ./sysbar_<version>_<architecture>.deb`. In your GNOME session, sign out and back in, then enable the extension with `gnome-extensions enable sysbar@nyaco.cn` if necessary. Existing installations should also sign out and back in after upgrading.

@@ -54,6 +54,15 @@ dbus-run-session -- sh -eu -c '
     sleep 1
     state=$(gdbus call --session --dest io.github.Nyakooo.SysBar.Test --object-path /io/github/Nyakooo/SysBar/Test --method io.github.Nyakooo.SysBar.Test.State)
     printf "%s\n" "$state" | grep -q '\''"spacing":0,"iconSpacing":1,"iconWidth":12,"iconGap":1'\'' || { echo "compact icon layout incorrect: $state"; exit 1; }
+    gsettings set io.github.Nyakooo.SysBar icon-spacing 4
+    sleep 1
+    state=$(gdbus call --session --dest io.github.Nyakooo.SysBar.Test --object-path /io/github/Nyakooo/SysBar/Test --method io.github.Nyakooo.SysBar.Test.State)
+    printf "%s\n" "$state" | grep -q '\''"spacing":0,"iconSpacing":4,"iconWidth":12,"iconGap":4'\'' || { echo "custom icon spacing incorrect: $state"; exit 1; }
+    gsettings set io.github.Nyakooo.SysBar icon-spacing 0
+    sleep 1
+    state=$(gdbus call --session --dest io.github.Nyakooo.SysBar.Test --object-path /io/github/Nyakooo/SysBar/Test --method io.github.Nyakooo.SysBar.Test.State)
+    printf "%s\n" "$state" | grep -q '\''"spacing":0,"iconSpacing":0,"iconWidth":12,"iconGap":0'\'' || { echo "zero icon spacing incorrect: $state"; exit 1; }
+    gsettings reset io.github.Nyakooo.SysBar icon-spacing
     gsettings reset io.github.Nyakooo.SysBar module-spacing
     gjs tests/gnome-network-client.js
     gdbus call --session --dest io.github.Nyakooo.SysBar --object-path /io/github/Nyakooo/SysBar --method io.github.Nyakooo.SysBar1.GetSnapshot | grep -q cpu_percent || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }

@@ -262,6 +262,9 @@ msgstr "字体大小（0 跟随系统）"
 msgid "Module spacing"
 msgstr "模块间距"
 
+msgid "Icon and value spacing"
+msgstr "图标与数值间距"
+
 msgid "Percentage decimals"
 msgstr "百分比小数位"
 

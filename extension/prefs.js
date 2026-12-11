@@ -51,7 +51,7 @@ export default class SysBarPreferences extends ExtensionPreferences {
         }));
         window.connect('close-request', () => { changes.forEach(id => settings.disconnect(id)); return false; });
         group.add(position);
-        for (const [key, title, min, max] of [['font-size', _('Font size (0 uses system)'), 0, 16], ['module-spacing', _('Module spacing'), 0, 20], ['percentage-decimals', _('Percentage decimals'), 0, 1]]) {
+        for (const [key, title, min, max] of [['font-size', _('Font size (0 uses system)'), 0, 16], ['module-spacing', _('Module spacing'), 0, 20], ['icon-spacing', _('Icon and value spacing'), 0, 20], ['percentage-decimals', _('Percentage decimals'), 0, 1]]) {
             const row = Adw.SpinRow.new_with_range(min, max, 1);
             row.title = title;
             row.adjustment.value = settings.get_int(key);
@@ -138,7 +138,7 @@ export default class SysBarPreferences extends ExtensionPreferences {
         }
         const about = new Adw.PreferencesGroup({title: _('About')});
         aboutPage.add(about);
-        const version = new Adw.ActionRow({title: 'SysBar', subtitle: this.metadata['version-name'] ?? '0.3.1'});
+        const version = new Adw.ActionRow({title: 'SysBar', subtitle: this.metadata['version-name'] ?? '0.3.2'});
         about.add(version);
         const release = new Adw.ActionRow({title: _('Updates'), subtitle: _('Check GitHub Releases for a newer version')});
         const check = new Gtk.Button({label: _('Check now'), valign: Gtk.Align.CENTER});

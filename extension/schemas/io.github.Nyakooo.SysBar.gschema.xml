@@ -32,6 +32,7 @@
     <key name="module-order" type="as"><default>['cpu', 'memory', 'temperature', 'upload', 'download', 'fan', 'gpu', 'battery']</default><summary>Top bar module order</summary></key>
     <key name="font-size" type="i"><range min="0" max="16"/><default>0</default><summary>Font size; zero follows the theme</summary></key>
     <key name="module-spacing" type="i"><range min="0" max="20"/><default>2</default><summary>Spacing between modules</summary></key>
+    <key name="icon-spacing" type="i"><range min="0" max="20"/><default>1</default><summary>Spacing between icons and values</summary></key>
     <key name="compact-mode" type="b"><default>false</default><summary>Legacy compact mode setting</summary></key>
     <key name="percentage-decimals" type="i"><range min="0" max="1"/><default>0</default><summary>Decimal places for percentages</summary></key>
     <key name="show-icons" type="b"><default>true</default><summary>Show icons</summary></key>
