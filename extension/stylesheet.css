@@ -9,3 +9,6 @@
 .sysbar-fill-cpu { background-color: #82b1db; }
 .sysbar-fill-memory { background-color: #8bbca1; }
 .sysbar-fill-disk { background-color: #c7ad74; }
+.sysbar-module { spacing: 2px; }
+.sysbar-module .system-status-icon { icon-size: 14px; }
+.sysbar-compact { spacing: 4px; }

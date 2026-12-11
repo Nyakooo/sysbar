@@ -3,7 +3,8 @@
   "name": "SysBar",
   "description": "Lightweight system metrics in the GNOME top bar",
   "shell-version": ["50"],
+  "gettext-domain": "sysbar",
   "settings-schema": "io.github.Nyakooo.SysBar",
   "url": "https://github.com/Nyakooo/sysbar",
-  "version-name": "0.1.0"
+  "version-name": "0.2.0"
 }

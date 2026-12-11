@@ -1,0 +1,237 @@
+# Chinese (Simplified, China) translations for PROJECT.
+# Copyright (C) 2026 ORGANIZATION
+# This file is distributed under the same license as the PROJECT project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PROJECT VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-10 18:12+0800\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: zh_CN\n"
+"Language-Team: zh_CN <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.17.0\n"
+
+msgid "SysBar offline"
+msgstr "SysBar 离线"
+
+msgid "System Monitor"
+msgstr "系统监视器"
+
+msgid "Preferences"
+msgstr "设置"
+
+msgid "Open System Monitor"
+msgstr "打开系统监视器"
+
+msgid "SysBar system monitor"
+msgstr "SysBar 系统监视器"
+
+msgid "SysBar service offline"
+msgstr "SysBar 服务离线"
+
+msgid "Memory"
+msgstr "内存"
+
+msgid "Disk"
+msgstr "磁盘"
+
+msgid "CPU temperature"
+msgstr "CPU 温度"
+
+msgid "Fan"
+msgstr "风扇"
+
+msgid "Upload"
+msgstr "上传"
+
+msgid "Download"
+msgstr "下载"
+
+msgid "Battery"
+msgstr "电池"
+
+msgid "Top Bar"
+msgstr "顶栏"
+
+msgid "Network speed"
+msgstr "网络速度"
+
+msgid "Fan speed"
+msgstr "风扇转速"
+
+msgid "Color network speeds"
+msgstr "网络速度使用颜色"
+
+msgid "Use binary units"
+msgstr "使用二进制单位"
+
+msgid "Panel position"
+msgstr "顶栏位置"
+
+msgid "Left"
+msgstr "左侧"
+
+msgid "Center"
+msgstr "中间"
+
+msgid "Right"
+msgstr "右侧"
+
+msgid "History chart"
+msgstr "历史图表"
+
+msgid "Network"
+msgstr "网络"
+
+msgid "History duration"
+msgstr "历史时长"
+
+msgid "30 seconds"
+msgstr "30 秒"
+
+msgid "60 seconds"
+msgstr "60 秒"
+
+msgid "5 minutes"
+msgstr "5 分钟"
+
+msgid "Monitoring"
+msgstr "监控"
+
+msgid "Network interfaces (comma separated; empty for automatic)"
+msgstr "网卡（用逗号分隔；留空为自动）"
+
+msgid "Disk mount path"
+msgstr "磁盘挂载点"
+
+msgid "Charging"
+msgstr "充电中"
+
+msgid "Discharging"
+msgstr "放电中"
+
+msgid "Full"
+msgstr "已充满"
+
+msgid "Not charging"
+msgstr "未充电"
+
+msgid "Health"
+msgstr "健康度"
+
+msgid "Refresh intervals (seconds)"
+msgstr "刷新周期（秒）"
+
+msgid "Disk I/O"
+msgstr "磁盘读写"
+
+msgid "Temperature"
+msgstr "温度"
+
+msgid "Disk capacity"
+msgstr "磁盘容量"
+
+msgid "Download / Upload"
+msgstr "下载 / 上传"
+
+msgid "CPU history"
+msgstr "CPU 历史"
+
+msgid "Memory history"
+msgstr "内存历史"
+
+msgid "Disk read / write"
+msgstr "磁盘读取 / 写入"
+
+msgid "Power saving mode"
+msgstr "省电模式"
+
+msgid "Reduce sampling while locked"
+msgstr "锁屏时降低采样频率"
+
+msgid "Reduce sampling on battery"
+msgstr "电池供电时降低采样频率"
+
+msgid "Show icons"
+msgstr "显示图标"
+
+msgid "Show values"
+msgstr "显示数值"
+
+msgid "Compact mode"
+msgstr "紧凑模式"
+
+msgid "Module order"
+msgstr "模块顺序"
+
+msgid "Move earlier"
+msgstr "向前移动"
+
+msgid "Move later"
+msgstr "向后移动"
+
+msgid "Temperature sensor (chip / label; empty for automatic)"
+msgstr "温度传感器（芯片 / 标签；留空为自动）"
+
+msgid "General"
+msgstr "常规"
+
+msgid "Restore defaults"
+msgstr "恢复默认设置"
+
+msgid "Reset"
+msgstr "重置"
+
+msgid "Font size (0 uses system)"
+msgstr "字体大小（0 跟随系统）"
+
+msgid "Module spacing"
+msgstr "模块间距"
+
+msgid "Percentage decimals"
+msgstr "百分比小数位"
+
+msgid "About"
+msgstr "关于"
+
+msgid "License"
+msgstr "许可证"
+
+msgid "Open"
+msgstr "打开"
+
+msgid "Core service"
+msgstr "核心服务"
+
+msgid "Checking…"
+msgstr "正在检查…"
+
+msgid "Running"
+msgstr "运行中"
+
+msgid "Idle"
+msgstr "空闲"
+
+msgid "Unavailable"
+msgstr "不可用"
+
+msgid "Total"
+msgstr "累计"
+
+msgid "Performance"
+msgstr "性能"
+
+msgid "Operating system"
+msgstr "操作系统"
+
+msgid "GNOME Shell"
+msgstr "GNOME Shell"
+

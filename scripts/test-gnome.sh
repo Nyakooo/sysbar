@@ -16,7 +16,7 @@ Name=io.github.Nyakooo.SysBar
 Exec=$repo_dir/target/debug/sysbar serve
 SERVICE
 export XDG_RUNTIME_DIR="$test_root/runtime" XDG_CONFIG_HOME="$test_root/config" XDG_DATA_HOME="$test_root/data"
-export GSETTINGS_BACKEND=keyfile GIO_USE_VFS=local NO_AT_BRIDGE=1
+export GSETTINGS_BACKEND=dconf GIO_USE_VFS=local NO_AT_BRIDGE=1
 export GSETTINGS_SCHEMA_DIR="$test_root/data/gnome-shell/extensions/sysbar@nyaco.cn/schemas"
 export SYSBAR_TEST_SCREENSHOT="${SYSBAR_TEST_SCREENSHOT:-}"
 dbus-run-session -- sh -eu -c '
@@ -31,7 +31,7 @@ dbus-run-session -- sh -eu -c '
         sleep 1
     done
     sleep 5
-    info=$(gnome-extensions info sysbar@nyaco.cn)
+    info=$(LC_ALL=C gnome-extensions info sysbar@nyaco.cn)
     printf "%s\n" "$info"
     printf "%s\n" "$info" | grep -q "State: ACTIVE" || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
     gdbus call --session --dest io.github.Nyakooo.SysBar --object-path /io/github/Nyakooo/SysBar --method io.github.Nyakooo.SysBar1.GetSnapshot | grep -q cpu_percent || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
@@ -57,11 +57,11 @@ dbus-run-session -- sh -eu -c '
     gjs tests/gnome-probe-client.js || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
     gnome-extensions disable sysbar@nyaco.cn
     sleep 2
-    info=$(gnome-extensions info sysbar@nyaco.cn)
+    info=$(LC_ALL=C gnome-extensions info sysbar@nyaco.cn)
     printf "%s\n" "$info" | grep -q "State: INACTIVE" || { printf "%s\n" "$info"; cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
     gnome-extensions enable sysbar@nyaco.cn
     sleep 4
-    info=$(gnome-extensions info sysbar@nyaco.cn)
+    info=$(LC_ALL=C gnome-extensions info sysbar@nyaco.cn)
     printf "%s\n" "$info" | grep -q "State: ACTIVE" || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
     sleep 2
     gjs tests/gnome-probe-client.js || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }

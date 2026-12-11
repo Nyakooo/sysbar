@@ -5,7 +5,9 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 // while disabling their click gesture so informational rows do not close the menu.
 export function informationItem(styleClass = null) {
     const item = new PopupMenu.PopupBaseMenuItem({reactive: true, hover: false, can_focus: false, style_class: styleClass});
-    item._clickGesture.enabled = false;
+    // Shell 46 uses ClickAction; newer Shell releases use ClickGesture.
+    const click = item._clickGesture ?? item._clickAction;
+    if (click) click.enabled = false;
     return item;
 }
 

@@ -7,13 +7,36 @@ const PATH = '/io/github/Nyakooo/SysBar';
 const IFACE = 'io.github.Nyakooo.SysBar1';
 
 export class Client {
-    constructor(onUpdate) {
+    constructor(onUpdate, settings, version) {
+        this._version = version;
+        this._settings = settings;
+        this._subscribed = false;
+        this._locked = false;
+        this._onBattery = false;
+        this._powerProxy = null;
+        this._powerSignal = 0;
+        this._configChanged = settings.connect('changed', () => this._sendConfig());
         this._onUpdate = onUpdate;
         this._cancellable = new Gio.Cancellable();
         this._proxy = null;
         this._inFlight = false;
         this._retry = 0;
         this._delay = 1;
+        Gio.DBusProxy.new_for_bus(Gio.BusType.SYSTEM, Gio.DBusProxyFlags.DO_NOT_AUTO_START,
+            null, 'org.freedesktop.UPower', '/org/freedesktop/UPower', 'org.freedesktop.UPower', this._cancellable,
+            (_source, result) => {
+                try {
+                    const proxy = Gio.DBusProxy.new_for_bus_finish(result);
+                    if (this._cancellable.is_cancelled()) return;
+                    this._powerProxy = proxy;
+                    const update = () => {
+                        this._onBattery = proxy.get_cached_property('OnBattery')?.deepUnpack() ?? false;
+                        this._sendConfig();
+                    };
+                    this._powerSignal = proxy.connect('g-properties-changed', update);
+                    update();
+                } catch (_error) { /* UPower is optional. */ }
+            });
         this._watch = Gio.bus_watch_name(Gio.BusType.SESSION, NAME,
             Gio.BusNameWatcherFlags.AUTO_START,
             (_connection, _name, owner) => this._appeared(owner),
@@ -36,14 +59,33 @@ export class Client {
                         if (signal === 'MetricsUpdated')
                             this._getSnapshot();
                     });
-                    proxy.call('Subscribe', null, Gio.DBusCallFlags.NONE, 5000, this._cancellable,
-                        (_proxy, callResult) => {
+                    proxy.call('GetVersion', null, Gio.DBusCallFlags.NONE, 5000, this._cancellable,
+                        (_proxy, versionResult) => {
                             try {
-                                proxy.call_finish(callResult);
-                                this._getSnapshot();
+                                const [remote] = proxy.call_finish(versionResult).deepUnpack();
+                                if (this._cancellable.is_cancelled() || proxy !== this._proxy) return;
+                                const expected = this._version.split('.');
+                                const actual = remote.split('.');
+                                if (expected[0] !== actual[0] || (expected[0] === '0' && expected[1] !== actual[1]))
+                                    throw new Error(`incompatible core version ${remote}`);
+                                proxy.call('Subscribe', null, Gio.DBusCallFlags.NONE, 5000, this._cancellable,
+                                    (_source, callResult) => {
+                                        try {
+                                            proxy.call_finish(callResult);
+                                            if (this._cancellable.is_cancelled() || proxy !== this._proxy) return;
+                                            this._subscribed = true;
+                                            this._sendConfig();
+                                            this._getSnapshot();
+                                        } catch (error) {
+                                            if (!this._cancellable.is_cancelled() && proxy === this._proxy) {
+                                                console.warn(`SysBar subscription failed: ${error.message}`);
+                                                this._vanished();
+                                            }
+                                        }
+                                    });
                             } catch (error) {
-                                if (!this._cancellable.is_cancelled()) {
-                                    console.warn(`SysBar subscription failed: ${error.message}`);
+                                if (!this._cancellable.is_cancelled() && proxy === this._proxy) {
+                                    console.warn(`SysBar version check failed: ${error.message}`);
                                     this._vanished();
                                 }
                             }
@@ -74,6 +116,21 @@ export class Client {
                         console.warn(`SysBar snapshot failed: ${error.message}`);
                 }
             });
+    }
+
+    setLocked(locked) {
+        if (this._locked !== locked) { this._locked = locked; this._sendConfig(); }
+    }
+
+    _sendConfig() {
+        if (!this._proxy || !this._subscribed) return;
+        const metrics = ['cpu', 'memory', 'network', 'disk', 'temperature', 'fan', 'battery', 'gpu']
+            .filter(name => this._settings.get_boolean(`monitor-${name}`));
+        const interfaces = this._settings.get_strv('network-interfaces');
+        const save = this._settings.get_boolean('power-save-mode') || (this._locked && this._settings.get_boolean('reduce-on-lock')) || (this._onBattery && this._settings.get_boolean('reduce-on-battery'));
+        const intervals = ['cpu', 'network', 'memory', 'disk-io', 'temperature', 'gpu', 'disk-capacity', 'battery'].map(name => Math.min(300, this._settings.get_int(`interval-${name}`) * (save ? 3 : 1)));
+        this._proxy.call('SetConfig', new GLib.Variant('(asassaus)', [metrics, interfaces, this._settings.get_string('disk-mount'), intervals, this._settings.get_string('temperature-sensor')]), Gio.DBusCallFlags.NONE, 5000, this._cancellable,
+            (proxy, result) => { try { proxy.call_finish(result); } catch (error) { if (!this._cancellable.is_cancelled()) console.warn(`SysBar configuration failed: ${error.message}`); } });
     }
 
     getHistory(metric, callback) {
@@ -126,12 +183,16 @@ export class Client {
         if (this._proxy && this._signal)
             this._proxy.disconnect(this._signal);
         this._signal = 0;
+        this._subscribed = false;
         this._proxy = null;
         this._inFlight = false;
     }
 
     destroy() {
         this._cancelRetry();
+        this._settings.disconnect(this._configChanged);
+        if (this._powerProxy && this._powerSignal) this._powerProxy.disconnect(this._powerSignal);
+        this._powerProxy = null;
         Gio.bus_unwatch_name(this._watch);
         if (this._proxy) {
             this._proxy.call('Unsubscribe', null, Gio.DBusCallFlags.NONE, 5000, null,

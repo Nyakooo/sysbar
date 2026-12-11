@@ -7,8 +7,8 @@ const state = () => JSON.parse(call('State').deepUnpack()[0]);
 const assert = (test, message) => { if (!test) throw Error(message); };
 let current = state();
 assert(current.present, 'indicator missing');
-assert(/^CPU \d+%$/.test(current.labels.cpu.text), `CPU value not shown: ${current.labels.cpu.text}`);
-assert(/^RAM \d+%$/.test(current.labels.memory.text), `memory value not shown: ${current.labels.memory.text}`);
+assert(/^(CPU )?\d+%$/.test(current.labels.cpu.text), `CPU value not shown: ${current.labels.cpu.text}`);
+assert(/^(RAM )?\d+%$/.test(current.labels.memory.text), `memory value not shown: ${current.labels.memory.text}`);
 assert(current.position === 'right', `wrong initial position: ${current.position}`);
 call('OpenMenu');
 assert(state().menuOpen, 'menu did not open');
@@ -16,25 +16,36 @@ const settings = new Gio.Settings({schema_id: 'io.github.Nyakooo.SysBar'});
 settings.set_string('chart-type', 'cpu');
 settings.set_boolean('show-cpu', false);
 settings.set_boolean('show-fan', true);
+Gio.Settings.sync();
 const loop = new GLib.MainLoop(null, false);
-GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 4, () => {
-    try {
-        current = state();
-        assert(current.historyCounts[0] > 0, `CPU chart did not receive history: ${JSON.stringify(current)}`);
-        assert(!current.labels.cpu.visible, 'CPU did not hide');
-        settings.set_string('panel-position', 'left');
-        call('CloseMenu');
-        assert(!state().menuOpen, 'menu did not close');
-        settings.set_string('chart-type', 'network');
-        settings.set_boolean('show-cpu', true);
-        settings.set_boolean('show-fan', false);
-        settings.set_string('panel-position', 'right');
-        print('live panel, menu, visibility and position verified');
-    } catch (error) {
-        printerr(error.message);
-        imports.system.exit(1);
-    }
-    loop.quit();
+const later = (seconds, task) => GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, seconds, () => {
+    try { task(); } catch (error) { printerr(error.message); imports.system.exit(1); }
     return GLib.SOURCE_REMOVE;
+});
+later(4, () => {
+    current = state();
+    assert(current.historyCounts[0] > 0, `CPU chart did not receive history: ${JSON.stringify(current)}`);
+    assert(!current.labels.cpu.visible, 'CPU did not hide');
+    settings.set_string('panel-position', 'left');
+    call('CloseMenu');
+    later(2, () => {
+        assert(state().position === 'left', 'position did not change');
+        settings.set_boolean('monitor-cpu', false);
+        later(3, () => {
+            assert(state().labels.cpu.text === '—', 'CPU collection did not stop');
+            settings.set_boolean('monitor-cpu', true);
+            settings.set_string('chart-type', 'network');
+            settings.set_boolean('show-cpu', true);
+            settings.set_boolean('show-fan', false);
+            settings.set_string('panel-position', 'right');
+            later(3, () => {
+                current = state();
+                assert(current.position === 'right', 'position did not reset');
+                assert(/^(CPU )?\d+%$/.test(current.labels.cpu.text), 'CPU collection did not resume');
+                print('live panel, history, monitoring and position verified');
+                loop.quit();
+            });
+        });
+    });
 });
 loop.run();

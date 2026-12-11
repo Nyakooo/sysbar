@@ -5,10 +5,10 @@ import Gio from 'gi://Gio';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
-import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {Extension, gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {Client} from './client.js';
 import {informationItem, moveIndicator} from './compat.js';
-import {bytes, percent} from './formatter.js';
+import {bytes, panelRate, percent} from './formatter.js';
 
 const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.Button {
     _init(extension, settings) {
@@ -18,26 +18,41 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
         this._snapshot = null;
         this._box = new St.BoxLayout({style_class: 'sysbar-panel'});
         this.add_child(this._box);
-        this._offline = new St.Label({text: 'SysBar offline', y_align: Clutter.ActorAlign.CENTER});
+        this._offline = new St.Label({text: _('SysBar offline'), y_align: Clutter.ActorAlign.CENTER});
         this._box.add_child(this._offline);
         this._labels = {};
-        for (const key of ['cpu', 'memory', 'temperature', 'upload', 'download', 'fan']) {
+        this._modules = {};
+        this._icons = {};
+        for (const key of ['cpu', 'memory', 'temperature', 'upload', 'download', 'fan', 'gpu', 'battery']) {
             const label = new St.Label({text: '—', y_align: Clutter.ActorAlign.CENTER, style_class: `sysbar-${key}`});
+            const module = new St.BoxLayout({style_class: 'sysbar-module'});
+            let icon;
+            if (['cpu', 'memory', 'temperature', 'fan', 'gpu'].includes(key)) {
+                const file = Gio.File.new_for_path(`${extension.path}/icons/${key}-symbolic.svg`);
+                icon = new St.Icon({gicon: new Gio.FileIcon({file}), style_class: 'system-status-icon'});
+            } else {
+                icon = new St.Icon({icon_name: key === 'upload' ? 'go-up-symbolic' : key === 'download' ? 'go-down-symbolic' : 'battery-good-symbolic', style_class: 'system-status-icon'});
+            }
+            module.add_child(icon);
+            module.add_child(label);
             this._labels[key] = label;
-            this._box.add_child(label);
+            this._icons[key] = icon;
+            this._modules[key] = module;
+            this._box.add_child(module);
         }
         const heading = informationItem();
-        heading.add_child(new St.Label({text: 'System Monitor', x_expand: true, style_class: 'sysbar-heading'}));
-        const preferences = new St.Button({child: new St.Icon({icon_name: 'emblem-system-symbolic', style_class: 'popup-menu-icon'}), can_focus: true, accessible_name: 'Preferences'});
+        heading.add_child(new St.Label({text: _('System Monitor'), x_expand: true, style_class: 'sysbar-heading'}));
+        const preferences = new St.Button({child: new St.Icon({icon_name: 'emblem-system-symbolic', style_class: 'popup-menu-icon'}), can_focus: true, accessible_name: _('Preferences')});
         preferences.connect('clicked', () => { this.menu.close(); extension.openPreferences(); });
         heading.add_child(preferences);
         this.menu.addMenuItem(heading);
         this._rows = {};
-        for (const [key, title] of [['cpu', 'CPU'], ['memory', 'Memory'], ['disk', 'Disk'], ['temperature', 'CPU temperature'], ['fan', 'Fan'], ['upload', 'Upload'], ['download', 'Download'], ['battery', 'Battery']]) {
+        for (const [key, title] of [['cpu', 'CPU'], ['memory', _('Memory')], ['swap', 'Swap'], ['disk', _('Disk')], ['temperature', _('CPU temperature')], ['fan', _('Fan')], ['upload', _('Upload')], ['download', _('Download')], ['battery', _('Battery')], ['gpu', 'GPU']]) {
             const item = informationItem('sysbar-row');
             const content = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'sysbar-metric'});
             const line = new St.BoxLayout({x_expand: true});
-            line.add_child(new St.Label({text: title, x_expand: true}));
+            const titleLabel = new St.Label({text: title, x_expand: true});
+            line.add_child(titleLabel);
             const value = new St.Label({text: '—'});
             line.add_child(value);
             content.add_child(line);
@@ -50,7 +65,10 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
             }
             item.add_child(content);
             this.menu.addMenuItem(item);
-            this._rows[key] = {item, value, bar};
+            const details = new St.Label({style_class: 'sysbar-detail', visible: false, width: 280});
+            details.clutter_text.ellipsize = 3;
+            content.add_child(details);
+            this._rows[key] = {item, value, bar, titleLabel, details};
         }
         const chartItem = informationItem('sysbar-row');
         this._chart = new St.DrawingArea({height: 55, x_expand: true});
@@ -79,10 +97,14 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
             });
             cr.$dispose();
         });
-        chartItem.add_child(this._chart);
+        const chartContent = new St.BoxLayout({vertical: true, x_expand: true});
+        this._chartCaption = new St.Label({style_class: 'sysbar-detail'});
+        chartContent.add_child(this._chartCaption);
+        chartContent.add_child(this._chart);
+        chartItem.add_child(chartContent);
         this.menu.addMenuItem(chartItem);
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        const monitor = new PopupMenu.PopupMenuItem('Open System Monitor');
+        const monitor = new PopupMenu.PopupMenuItem(_('Open System Monitor'));
         monitor.connect('activate', () => {
             const app = Gio.DesktopAppInfo.new('org.gnome.SystemMonitor.desktop');
             if (app)
@@ -90,12 +112,15 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
         });
         this.menu.addMenuItem(monitor);
         this._settingsChanged = settings.connect('changed', () => this._render());
-        this._client = new Client(snapshot => { this._snapshot = snapshot; this._render(); if (snapshot && this.menu.isOpen) this._updateHistory(); });
+        this._client = new Client(snapshot => { this._snapshot = snapshot; this._render(); if (snapshot && this.menu.isOpen) this._updateHistory(); }, settings, extension.metadata['version-name']);
+        this._sessionChanged = Main.sessionMode.connect('updated', () => this._client.setLocked(Main.sessionMode.isLocked));
+        this._client.setLocked(Main.sessionMode.isLocked);
         this._render();
     }
 
     _updateHistory() {
         const type = this._settings.get_string('chart-type');
+        this._chartCaption.text = {network: _('Download / Upload'), cpu: _('CPU history'), memory: _('Memory history'), disk: _('Disk read / write')}[type];
         const metrics = {network: ['network_rx', 'network_tx'], cpu: ['cpu'], memory: ['memory'], disk: ['disk_read', 'disk_write']}[type];
         const duration = this._settings.get_int('history-seconds');
         const request = ++this._historyRequest;
@@ -121,36 +146,85 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
         const fan = Number.isFinite(s?.fan_rpm) ? `${s.fan_rpm} RPM` : '—';
         const up = bytes(s?.network_tx_bytes_per_second, binary, true);
         const down = bytes(s?.network_rx_bytes_per_second, binary, true);
-        const values = {cpu: percent(s?.cpu_percent), memory: percent(mem), temperature: temp, fan, upload: up, download: down};
-        for (const [key, value] of Object.entries(values))
-            this._labels[key].text = `${{cpu: 'CPU ', memory: 'RAM ', temperature: '', fan: '', upload: '↑', download: '↓'}[key]}${value}`;
+        const decimals = this._settings.get_int('percentage-decimals');
+        const values = {cpu: percent(s?.cpu_percent, decimals), memory: percent(mem, decimals), temperature: temp, fan, gpu: percent(s?.gpu_percent, decimals), battery: percent(s?.battery_percent, decimals), upload: panelRate(s?.network_tx_bytes_per_second, binary), download: panelRate(s?.network_rx_bytes_per_second, binary)};
+        const showIcons = this._settings.get_boolean('show-icons');
+        const showText = this._settings.get_boolean('show-text');
+        for (const [key, value] of Object.entries(values)) {
+            const prefix = showIcons ? '' : {cpu: 'CPU ', memory: 'RAM ', temperature: '', fan: '', gpu: 'GPU ', battery: '', upload: '↑', download: '↓'}[key];
+            this._labels[key].text = `${prefix}${value}`;
+        }
+        const defaults = ['cpu', 'memory', 'temperature', 'upload', 'download', 'fan', 'gpu', 'battery'];
+        const requested = this._settings.get_strv('module-order');
+        const order = [...new Set([...requested.filter(key => defaults.includes(key)), ...defaults])];
+        const orderKey = order.join(',');
+        if (this._lastOrder !== orderKey) {
+            order.forEach((key, index) => this._box.set_child_at_index(this._modules[key], index + 1));
+            this._lastOrder = orderKey;
+        }
+        const fontSize = this._settings.get_int('font-size');
+        const spacing = this._settings.get_boolean('compact-mode') ? 4 : this._settings.get_int('module-spacing');
+        const style = `spacing: ${spacing}px;${fontSize ? ` font-size: ${fontSize}px;` : ''}`;
+        if (this._box.style !== style) this._box.style = style;
         this._offline.visible = !s;
-        for (const key of ['cpu', 'memory', 'temperature', 'fan'])
-            this._labels[key].visible = !!s && this._settings.get_boolean(`show-${key}`) && (key !== 'fan' || Number.isFinite(s?.fan_rpm));
-        this._labels.upload.visible = !!s && this._settings.get_boolean('show-network');
-        this._labels.download.visible = !!s && this._settings.get_boolean('show-network');
+        for (const key of defaults) {
+            const setting = ['upload', 'download'].includes(key) ? 'network' : key;
+            const visible = !!s && this._settings.get_boolean(`show-${setting}`) && (key !== 'fan' || Number.isFinite(s?.fan_rpm)) && (key !== 'gpu' || Number.isFinite(s?.gpu_percent)) && (key !== 'battery' || Number.isFinite(s?.battery_percent));
+            this._modules[key].visible = visible && (showIcons || showText);
+            this._labels[key].visible = visible && showText;
+            this._icons[key].visible = visible && showIcons;
+        }
         if (this._settings.get_boolean('use-color'))
             this._box.add_style_class_name('sysbar-colored');
         else
             this._box.remove_style_class_name('sysbar-colored');
-        this._rows.cpu.value.text = values.cpu;
+        this._rows.cpu.value.text = [values.cpu, Number.isFinite(s?.cpu_frequency_mhz) ? `${Math.round(s.cpu_frequency_mhz)} MHz` : null].filter(Boolean).join(' · ');
         this._rows.memory.value.text = s?.memory_total_bytes ? `${bytes(s.memory_total_bytes - s.memory_available_bytes, binary)} / ${bytes(s.memory_total_bytes, binary)}` : '—';
+        this._rows.swap.value.text = s?.swap_total_bytes ? `${bytes(s.swap_used_bytes, binary)} / ${bytes(s.swap_total_bytes, binary)}` : '—';
+        this._rows.swap.item.visible = (s?.swap_total_bytes ?? 0) > 0;
         this._rows.disk.value.text = disk;
         this._rows.temperature.value.text = temp;
         this._rows.fan.value.text = fan;
         this._rows.fan.item.visible = Number.isFinite(s?.fan_rpm);
         this._rows.upload.value.text = up;
         this._rows.download.value.text = down;
+        for (const [key, total] of [['upload', s?.network_tx_bytes_total], ['download', s?.network_rx_bytes_total]]) {
+            this._rows[key].details.text = Number.isFinite(total) ? `${_('Total')}: ${bytes(total, binary)}` : '';
+            this._rows[key].details.visible = !!this._rows[key].details.text;
+        }
         for (const [key, value] of [['cpu', s?.cpu_percent], ['memory', mem], ['disk', s?.disk_total_bytes ? s.disk_used_bytes / s.disk_total_bytes * 100 : undefined]]) {
             const width = Number.isFinite(value) ? Math.round(Math.max(0, Math.min(100, value)) * 2.8) : 0;
             this._rows[key].bar.width = width;
         }
-        this._rows.battery.value.text = percent(s?.battery_percent);
-        this._rows.battery.item.visible = Number.isFinite(s?.battery_percent);
-        this.accessible_name = s ? 'SysBar system monitor' : 'SysBar service offline';
+        const cpuInfo = s?.cpu_model ?? '';
+        this._rows.cpu.details.text = cpuInfo;
+        this._rows.cpu.details.visible = !!cpuInfo;
+        const batteries = Array.from({length: Math.min(s?.battery_count ?? 0, 16)}, (_unused, index) => {
+            const prefix = `battery_${index}_`;
+            const name = s[`${prefix}name`] ?? _('Battery');
+            const charge = percent(s[`${prefix}percent`]);
+            const power = s[`${prefix}power_watts`];
+            const health = s[`${prefix}health_percent`];
+            const seconds = s[`${prefix}seconds_remaining`];
+            const status = s[`${prefix}status`];
+            const statuses = {'Charging': _('Charging'), 'Discharging': _('Discharging'), 'Full': _('Full'), 'Not charging': _('Idle')};
+            return [name, charge, statuses[status] ?? status, Number.isFinite(power) ? `${Number.isInteger(power) ? power.toFixed(0) : power.toFixed(1)} W` : null,
+                Number.isFinite(health) ? `${_('Health')} ${Math.round(health)}%` : null,
+                Number.isFinite(seconds) ? `${Math.floor(seconds / 3600)}h ${Math.floor(seconds % 3600 / 60)}m` : null].filter(Boolean).join(' · ');
+        });
+        this._rows.battery.value.text = batteries.length === 1 ? percent(s?.battery_0_percent) : '';
+        this._rows.battery.details.text = batteries.join('\n');
+        this._rows.battery.details.clutter_text.single_line_mode = false;
+        this._rows.battery.details.visible = !!this._rows.battery.details.text;
+        this._rows.battery.item.visible = batteries.length > 0;
+        const gpuValues = [Number.isFinite(s?.gpu_percent) ? percent(s.gpu_percent) : null, Number.isFinite(s?.gpu_temperature_celsius) ? `${Math.round(s.gpu_temperature_celsius)}°` : null, Number.isFinite(s?.gpu_memory_total_bytes) ? `${bytes(s.gpu_memory_used_bytes, binary)} / ${bytes(s.gpu_memory_total_bytes, binary)}` : null].filter(Boolean);
+        this._rows.gpu.value.text = gpuValues.join(' · ');
+        this._rows.gpu.item.visible = gpuValues.length > 0;
+        this.accessible_name = s ? _('SysBar system monitor') : _('SysBar service offline');
     }
 
     destroy() {
+        Main.sessionMode.disconnect(this._sessionChanged);
         this._client.destroy();
         this._settings.disconnect(this._settingsChanged);
         super.destroy();
