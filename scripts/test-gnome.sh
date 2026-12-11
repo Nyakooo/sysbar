@@ -50,16 +50,22 @@ dbus-run-session -- sh -eu -c '
     sleep 1
     state=$(gdbus call --session --dest io.github.Nyakooo.SysBar.Test --object-path /io/github/Nyakooo/SysBar/Test --method io.github.Nyakooo.SysBar.Test.State)
     printf "%s\n" "$state" | grep -q '\''"spacing":5,"iconSpacing":1'\'' || { echo "custom spacing incorrect: $state"; exit 1; }
+    gsettings set io.github.Nyakooo.SysBar module-spacing 0
+    sleep 1
+    state=$(gdbus call --session --dest io.github.Nyakooo.SysBar.Test --object-path /io/github/Nyakooo/SysBar/Test --method io.github.Nyakooo.SysBar.Test.State)
+    printf "%s\n" "$state" | grep -q '\''"spacing":0,"iconSpacing":1,"iconWidth":12,"iconGap":1'\'' || { echo "compact icon layout incorrect: $state"; exit 1; }
     gsettings reset io.github.Nyakooo.SysBar module-spacing
     gjs tests/gnome-network-client.js
     gdbus call --session --dest io.github.Nyakooo.SysBar --object-path /io/github/Nyakooo/SysBar --method io.github.Nyakooo.SysBar1.GetSnapshot | grep -q cpu_percent || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
     gjs tests/gnome-probe-client.js || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
     sleep 2
     if [ -n "$SYSBAR_TEST_SCREENSHOT" ]; then
+        gsettings set io.github.Nyakooo.SysBar module-spacing 0
         gdbus call --session --dest io.github.Nyakooo.SysBar.Test --object-path /io/github/Nyakooo/SysBar/Test --method io.github.Nyakooo.SysBar.Test.OpenMenu >/dev/null
         sleep 1
         gdbus call --session --dest io.github.Nyakooo.SysBar.Test --object-path /io/github/Nyakooo/SysBar/Test --method io.github.Nyakooo.SysBar.Test.Capture "$SYSBAR_TEST_SCREENSHOT"
         gdbus call --session --dest io.github.Nyakooo.SysBar.Test --object-path /io/github/Nyakooo/SysBar/Test --method io.github.Nyakooo.SysBar.Test.CloseMenu >/dev/null
+        gsettings reset io.github.Nyakooo.SysBar module-spacing
     fi
     gnome-extensions prefs sysbar@nyaco.cn
     sleep 3

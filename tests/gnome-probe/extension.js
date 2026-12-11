@@ -19,9 +19,13 @@ export default class Probe extends Extension {
         if (!indicator)
             return JSON.stringify({present: false});
         const labels = Object.fromEntries(Object.entries(indicator._labels).map(([name, label]) => [name, {text: label.text, visible: label.visible}]));
+        const icon = indicator._icons.cpu;
+        const label = indicator._labels.cpu;
+        const iconWidth = icon.width;
+        const iconGap = label.x - icon.x - iconWidth;
         const parent = indicator.get_parent();
         const grandparent = parent?.get_parent();
-        return JSON.stringify({present: true, labels, networkIcon: indicator._icons.upload.gicon.get_file().get_basename(), rx: indicator._snapshot?.network_rx_bytes_per_second, tx: indicator._snapshot?.network_tx_bytes_per_second, spacing: indicator._box.get_theme_node().get_length('spacing'), iconSpacing: indicator._modules.cpu.get_theme_node().get_length('spacing'), historyCounts: indicator._history.map(series => series.length), menuOpen: indicator.menu.isOpen,
+        return JSON.stringify({present: true, labels, networkIcon: indicator._icons.upload.gicon.get_file().get_basename(), rx: indicator._snapshot?.network_rx_bytes_per_second, tx: indicator._snapshot?.network_tx_bytes_per_second, spacing: indicator._box.get_theme_node().get_length('spacing'), iconSpacing: indicator._modules.cpu.get_theme_node().get_length('spacing'), iconWidth, iconGap, historyCounts: indicator._history.map(series => series.length), menuOpen: indicator.menu.isOpen,
             position: grandparent === Main.panel._leftBox ? 'left' : grandparent === Main.panel._centerBox ? 'center' : grandparent === Main.panel._rightBox ? 'right' : 'other'});
     }
     CaptureAsync([path], invocation) {

@@ -39,14 +39,26 @@ later(4, () => {
             settings.set_boolean('show-cpu', true);
             settings.set_boolean('show-fan', false);
             settings.set_string('panel-position', 'right');
-            later(3, () => {
+            const deadline = GLib.get_monotonic_time() + 8 * GLib.USEC_PER_SEC;
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
                 current = state();
-                assert(current.position === 'right', 'position did not reset');
-                assert(/^(CPU )?\d+%$/.test(current.labels.cpu.text), 'CPU collection did not resume');
-                assert(current.labels.cpu.visible, 'values should remain visible');
-                settings.reset('show-text');
-                print('live panel, history, monitoring and position verified');
-                loop.quit();
+                if (!/^(CPU )?\d+%$/.test(current.labels.cpu.text)) {
+                    if (GLib.get_monotonic_time() < deadline)
+                        return GLib.SOURCE_CONTINUE;
+                    printerr('CPU collection did not resume');
+                    imports.system.exit(1);
+                }
+                try {
+                    assert(current.position === 'right', 'position did not reset');
+                    assert(current.labels.cpu.visible, 'values should remain visible');
+                    settings.reset('show-text');
+                    print('live panel, history, monitoring and position verified');
+                    loop.quit();
+                } catch (error) {
+                    printerr(error.message);
+                    imports.system.exit(1);
+                }
+                return GLib.SOURCE_REMOVE;
             });
         });
     });

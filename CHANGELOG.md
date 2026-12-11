@@ -5,6 +5,7 @@
 - Retry transient D-Bus handshake failures while the service remains online.
 - Publish snapshots only after sampling or a state change, and refresh chart history when opening the menu.
 - Report disk I/O rates in CLI snapshots on supported filesystems.
+- Remove GNOME theme padding around panel icons and keep a small gap next to each value.
 - Verify the benchmark process owns the D-Bus name before recording results.
 
 ## 0.3.0

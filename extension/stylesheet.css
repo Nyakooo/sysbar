@@ -11,5 +11,9 @@
 .sysbar-fill-memory { background-color: #8bbca1; }
 .sysbar-fill-disk { background-color: #c7ad74; }
 .sysbar-module { spacing: 1px; }
-.sysbar-module .system-status-icon { icon-size: 12px; }
-.sysbar-module .sysbar-network-icon { icon-size: 10px; }
+#panel .sysbar-button .sysbar-module .system-status-icon {
+    icon-size: 12px;
+    padding: 0;
+    margin: 0;
+}
+#panel .sysbar-button .sysbar-module .sysbar-network-icon { icon-size: 10px; }
