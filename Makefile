@@ -1,4 +1,4 @@
-.PHONY: build test check test-dbus test-gnome test-package test-user-install install uninstall package
+.PHONY: build test check test-dbus test-gnome test-package test-user-install install uninstall package benchmark
 
 build:
 	cargo build --release --locked
@@ -32,3 +32,6 @@ test-package:
 
 test-user-install:
 	./scripts/test-user-install.sh
+
+benchmark: build
+	./scripts/benchmark.py

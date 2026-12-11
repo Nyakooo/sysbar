@@ -1,0 +1,70 @@
+name: Release
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check version and architecture
+        shell: bash
+        run: |
+          version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)
+          test "v$version" = "$GITHUB_REF_NAME"
+          test "$(dpkg --print-architecture)" = '${{ matrix.arch }}'
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y gjs dbus-x11 dpkg-dev binutils
+      - name: Check and build
+        run: |
+          make check
+          ./scripts/test-dbus.sh
+          make package
+          ./scripts/test-package.sh
+      - name: Verify package architecture
+        run: test "$(dpkg-deb -f dist/*.deb Architecture)" = '${{ matrix.arch }}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sysbar-${{ matrix.arch }}
+          path: dist/*.deb
+          if-no-files-found: error
+  publish:
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sysbar-*
+          path: artifacts
+          merge-multiple: true
+      - name: Prepare checksums and notes
+        shell: bash
+        run: |
+          cd artifacts
+          test "$(find . -maxdepth 1 -name '*.deb' | wc -l)" -eq 2
+          sha256sum ./*.deb > SHA256SUMS
+          cat > RELEASE-NOTES.md <<'NOTES'
+          ## Installation
+          Download the DEB matching your architecture, then run `sudo apt install ./sysbar_<version>_<architecture>.deb` and `gnome-extensions enable sysbar@nyaco.cn`.
+
+          ## Compatibility and limitations
+          This build is under development. GNOME Shell 50 has only partial isolated-session testing; Ubuntu 24.04 and 26.04 desktop compatibility, arm64 behavior, GPU hardware support, and long-duration stability have not yet been fully validated.
+          NOTES
+      - name: Publish tagged release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" artifacts/*.deb artifacts/SHA256SUMS --notes-file artifacts/RELEASE-NOTES.md

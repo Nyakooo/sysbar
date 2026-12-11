@@ -16,7 +16,7 @@ The package is written to `dist/sysbar_<version>_<architecture>.deb`. The packag
 To install a package on a supported test system:
 
 ```sh
-sudo apt install ./dist/sysbar_0.1.0_amd64.deb
+sudo apt install ./dist/sysbar_0.2.0_amd64.deb
 gnome-extensions enable sysbar@nyaco.cn
 ```
 
@@ -31,7 +31,7 @@ make install
 gnome-extensions enable sysbar@nyaco.cn
 ```
 
-The installer uses `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_BIN_HOME`, with the usual per-user defaults. It refuses to overwrite a system-wide extension or unmanaged and modified files. A manifest in the user's state directory tracks the files it owns. `make uninstall` removes unchanged managed files and preserves user preferences and modified files. Run `systemctl --user daemon-reload` after installing or updating the user unit if systemd has already loaded an older unit. After an upgrade, restart the extension or sign in again so the shell and service use the updated code.
+The installer uses `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_BIN_HOME`, with the usual per-user defaults. It refuses to overwrite a system-wide extension or unmanaged and modified files. A manifest in the user's state directory tracks the files it owns. `make uninstall` removes unchanged managed files and preserves user preferences and modified files. Run `systemctl --user daemon-reload` after installing or updating the user unit if systemd has already loaded an older unit. After an upgrade, restart the extension and run `systemctl --user restart sysbar.service`, or sign in again, so the shell and service use the updated code.
 
 ## Isolated checks
 

@@ -2,12 +2,26 @@
 
 [English](README.md)
 
-SysBar 是开发中的 GNOME 顶栏系统监控工具，计划由 Rust 采集服务和 GNOME Shell 扩展通过用户会话 D-Bus 通信。软件不发送遥测数据，也不在后台发起网络请求。
+![SysBar 标志](assets/logo.svg)
 
-**当前状态：**采集器、初版 D-Bus 服务、GNOME 扩展和基础设置正在开发。安装包和正式发布版本尚未完成，目前没有经过认证的 GNOME 或 Ubuntu 支持版本。
+SysBar 是轻量的 GNOME 顶栏系统监控工具。Rust 采集器读取 Linux 内核接口，通过用户会话 D-Bus 将数据发送给 GNOME Shell 扩展。软件不发送遥测数据，也不在后台发起网络请求。
 
-## 开发
+**开发状态：**SysBar 尚非稳定发布版。已在隔离的 GNOME Shell 50 Wayland 会话中测试部分流程；完整兼容性、GPU 实机、长期稳定性和性能验收仍待完成。扩展当前只声明 Shell 50。
 
-在安装 Rust stable 的 Linux 上，`make check` 检查格式、运行 Clippy 和单元测试。`make test-dbus` 还需要 `dbus-run-session`、`gdbus` 和 GJS。`scripts/test-gnome.sh` 在隔离的无头 GNOME Shell 50 会话中测试扩展。`cargo run -- snapshot` 输出本机采样，`cargo run -- sensors` 列出可读取的风扇传感器。这些命令不会安装软件。
+顶栏可显示 CPU、内存、温度、网络和风扇转速。下拉面板包含磁盘、Swap、电池、可选 GPU 数据及内存中的历史图表。设置可调整显示模块、监控开关、网卡、挂载点、采样周期和省电策略。无法读取的传感器会隐藏或显示不可用。
 
-开发包和用户级安装方法见[安装指南](docs/INSTALLATION.md)，当前结构和已知缺口见[架构说明](docs/ARCHITECTURE.md)。项目使用 [MIT 许可证](LICENSE)。
+## 构建和安装
+
+```sh
+make check
+make package
+sudo apt install ./dist/sysbar_0.2.0_amd64.deb
+# 安装后在自己的 GNOME 用户会话中运行：
+gnome-extensions enable sysbar@nyaco.cn
+```
+
+请选择与机器架构匹配的软件包。当前包为开发构建，用户级安装、升级和卸载见[安装指南](docs/INSTALLATION.md)。Wayland 下如未发现扩展，请注销后重新登录。手动同时选择 VPN 和其底层网络接口时，同一流量可能被重复计数。
+
+`make test-dbus` 在隔离总线上测试服务，`make test-gnome` 在隔离的无头 Shell 会话中测试界面。`make benchmark` 仅记录核心进程，未包含 GNOME Shell 的额外开销。诊断命令包括 `sysbar status`、`sysbar doctor`、`sysbar sensors`、`sysbar interfaces` 和 `sysbar snapshot --json`。
+
+更多信息见[架构](docs/ARCHITECTURE.md)、[兼容性](docs/COMPATIBILITY.md)、[性能](docs/PERFORMANCE.md)和[开发说明](docs/DEVELOPMENT.md)。项目使用 [MIT 许可证](LICENSE)。
