@@ -152,3 +152,120 @@ fn history_keeps_only_the_most_recent_values_in_order() {
     empty.push(1);
     assert_eq!(empty.iter().count(), 0);
 }
+
+#[test]
+fn monitor_configuration_validates_selection_and_deduplicates_interfaces() {
+    let cfg = sysbar::MonitorConfig::from_selection(
+        &["cpu".into(), "network".into(), "gpu".into()],
+        vec!["lo".into(), "lo".into()],
+        "/".into(),
+        vec![1, 1, 2, 2, 5, 5, 10, 15],
+        String::new(),
+    )
+    .unwrap();
+    assert!(cfg.cpu && cfg.network && cfg.gpu);
+    assert!(!cfg.disk && !cfg.memory);
+    assert_eq!(cfg.interfaces, vec!["lo"]);
+    assert!(
+        sysbar::MonitorConfig::from_selection(&[], vec![], "/".into(), vec![0; 8], String::new())
+            .is_err()
+    );
+    assert!(
+        sysbar::MonitorConfig::from_selection(&[], vec![], "/".into(), vec![1; 7], String::new())
+            .is_err()
+    );
+    assert!(
+        sysbar::MonitorConfig::from_selection(
+            &["bogus".into()],
+            vec![],
+            "/".into(),
+            vec![1; 8],
+            String::new()
+        )
+        .is_err()
+    );
+    assert!(
+        sysbar::MonitorConfig::from_selection(
+            &[],
+            vec!["../eth0".into()],
+            "/".into(),
+            vec![1; 8],
+            String::new()
+        )
+        .is_err()
+    );
+    assert!(
+        sysbar::MonitorConfig::from_selection(
+            &[],
+            vec![],
+            "relative".into(),
+            vec![1; 8],
+            String::new()
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn thermal_and_gpu_sensors_respect_labels_and_suspended_devices() {
+    let root = std::env::temp_dir().join(format!("sysbar-devices-{}", std::process::id()));
+    let thermal = root.join("thermal/thermal_zone0");
+    let cpu = root.join("thermal/thermal_zone1");
+    let gpu = root.join("drm/card0/device");
+    std::fs::create_dir_all(&thermal).unwrap();
+    std::fs::create_dir_all(&cpu).unwrap();
+    std::fs::create_dir_all(gpu.join("power")).unwrap();
+    std::fs::write(thermal.join("type"), "wifi").unwrap();
+    std::fs::write(thermal.join("temp"), "92000").unwrap();
+    std::fs::write(cpu.join("type"), "cpu-thermal").unwrap();
+    std::fs::write(cpu.join("temp"), "45000").unwrap();
+    std::fs::write(gpu.join("power/runtime_status"), "suspended").unwrap();
+    std::fs::write(gpu.join("gpu_busy_percent"), "55").unwrap();
+    assert_eq!(
+        sysbar::hardware::thermal_cpu_temperature(&root.join("thermal")),
+        Some(45.0)
+    );
+    assert!(sysbar::hardware::gpus_at(&root.join("drm")).is_empty());
+    std::fs::write(gpu.join("power/runtime_status"), "active").unwrap();
+    assert_eq!(
+        sysbar::hardware::gpus_at(&root.join("drm"))[0].usage_percent,
+        Some(55.0)
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn cpu_topology_and_frequency_are_read_from_online_cores() {
+    let root = std::env::temp_dir().join(format!("sysbar-cpu-{}", std::process::id()));
+    for (index, core) in [(0, 0), (1, 0), (2, 1)] {
+        let path = root.join(format!("cpu{index}"));
+        std::fs::create_dir_all(path.join("topology")).unwrap();
+        std::fs::create_dir_all(path.join("cpufreq")).unwrap();
+        std::fs::write(path.join("topology/physical_package_id"), "0").unwrap();
+        std::fs::write(path.join("topology/core_id"), core.to_string()).unwrap();
+        std::fs::write(path.join("cpufreq/scaling_cur_freq"), "2000000").unwrap();
+    }
+    let cpu = sysbar::cpu::read("model name : Example CPU\n", &root);
+    assert_eq!(cpu.model.as_deref(), Some("Example CPU"));
+    assert_eq!(cpu.logical_cores, 3);
+    assert_eq!(cpu.physical_cores, Some(2));
+    assert_eq!(cpu.frequency_mhz, Some(2000.0));
+    std::fs::remove_file(root.join("cpu2/topology/core_id")).unwrap();
+    assert_eq!(sysbar::cpu::read("", &root).physical_cores, None);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn disabled_monitors_do_not_report_stale_data() {
+    let mut sampler = sysbar::Sampler::default();
+    sampler.sample();
+    let config =
+        sysbar::MonitorConfig::from_selection(&[], vec![], "/".into(), vec![1; 8], String::new())
+            .unwrap();
+    sampler.set_config(config);
+    let sample = sampler.sample();
+    assert!(sample.cpu_percent.is_none() && sample.cpu_info.is_none());
+    assert!(sample.memory.is_none() && sample.disk.is_none());
+    assert!(sample.network_rx_bytes_total.is_none());
+    assert!(sample.fans.is_empty() && sample.batteries.is_empty() && sample.gpus.is_empty());
+}

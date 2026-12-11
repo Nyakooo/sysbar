@@ -78,6 +78,30 @@ pub fn cpu_temperature(temperatures: &[Temperature]) -> Option<f64> {
         .map(|(_, value)| value)
 }
 
+/// Match thermal-zone labels rather than assuming a fixed zone number.
+pub fn thermal_cpu_temperature(root: &Path) -> Option<f64> {
+    let mut sensors = Vec::new();
+    for zone in fs::read_dir(root).into_iter().flatten().flatten() {
+        let name = zone.file_name();
+        if !name.to_string_lossy().starts_with("thermal_zone") {
+            continue;
+        }
+        let path = zone.path();
+        let Some(kind) = read_text(path.join("type")) else {
+            continue;
+        };
+        let kind = kind.to_ascii_lowercase();
+        if !(kind.contains("cpu") || kind.contains("soc") || kind.contains("package")) {
+            continue;
+        }
+        if let Some(value) = read_number::<i64>(path.join("temp")) {
+            sensors.push((kind, value as f64 / 1000.0));
+        }
+    }
+    sensors.sort_by(|a, b| a.0.cmp(&b.0));
+    sensors.first().map(|(_, value)| *value)
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Battery {
     pub name: String,
@@ -156,4 +180,66 @@ pub fn batteries_at(root: &Path) -> Vec<Battery> {
     }
     batteries.sort_by(|a, b| a.name.cmp(&b.name));
     batteries
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gpu {
+    pub name: String,
+    pub usage_percent: Option<f64>,
+    pub temperature_celsius: Option<f64>,
+    pub memory_used_bytes: Option<u64>,
+    pub memory_total_bytes: Option<u64>,
+}
+
+/// Inspect active DRM devices only. A suspended GPU is never deliberately woken.
+pub fn gpus_at(root: &Path) -> Vec<Gpu> {
+    let mut result = Vec::new();
+    for entry in fs::read_dir(root).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(number) = name.strip_prefix("card") else {
+            continue;
+        };
+        if number.is_empty() || !number.bytes().all(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        let device = entry.path().join("device");
+        if !device.exists() {
+            continue;
+        }
+        let runtime = read_text(device.join("power/runtime_status"));
+        let boot_gpu = read_text(device.join("boot_vga")).as_deref() == Some("1");
+        let nvidia = read_text(device.join("vendor")).as_deref() == Some("0x10de");
+        if runtime.as_deref() == Some("suspended")
+            || ((!boot_gpu || nvidia) && runtime.as_deref() != Some("active"))
+        {
+            continue;
+        }
+        let usage_percent = read_number::<u64>(device.join("gpu_busy_percent"))
+            .filter(|v| *v <= 100)
+            .map(|v| v as f64);
+        let temperature_celsius = temperatures_at(&device.join("hwmon"))
+            .first()
+            .map(|s| s.celsius);
+        let mut gpu = Gpu {
+            name,
+            usage_percent,
+            temperature_celsius,
+            memory_used_bytes: read_number(device.join("mem_info_vram_used")),
+            memory_total_bytes: read_number(device.join("mem_info_vram_total")),
+        };
+        if nvidia
+            && let Some(address) = fs::canonicalize(&device)
+                .ok()
+                .and_then(|p| p.file_name().map(|v| v.to_string_lossy().into_owned()))
+            && let Some(metrics) = crate::nvml::read(&address)
+        {
+            gpu.usage_percent = metrics.usage.or(gpu.usage_percent);
+            gpu.temperature_celsius = metrics.temperature.or(gpu.temperature_celsius);
+            gpu.memory_used_bytes = metrics.used.or(gpu.memory_used_bytes);
+            gpu.memory_total_bytes = metrics.total.or(gpu.memory_total_bytes);
+        }
+        result.push(gpu);
+    }
+    result.sort_by(|a, b| a.name.cmp(&b.name));
+    result
 }

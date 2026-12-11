@@ -1,7 +1,9 @@
 //! Linux system metrics, sampled without launching external processes.
+pub mod cpu;
 pub mod disk;
 pub mod hardware;
 pub mod history;
+mod nvml;
 
 use std::collections::HashMap;
 use std::fs;
@@ -140,30 +142,164 @@ pub struct Sample {
     pub sampled_at_boot_microseconds: Option<u64>,
     pub memory: Option<Memory>,
     pub cpu_percent: Option<f64>,
+    pub cpu_info: Option<cpu::CpuInfo>,
     pub cpu_cores: HashMap<String, f64>,
     pub rx_per_second: Option<f64>,
     pub tx_per_second: Option<f64>,
+    pub network_rx_bytes_total: Option<u64>,
+    pub network_tx_bytes_total: Option<u64>,
     pub disk: Option<disk::Capacity>,
     pub disk_read_per_second: Option<f64>,
     pub disk_write_per_second: Option<f64>,
     pub cpu_temperature: Option<f64>,
     pub fans: Vec<Fan>,
     pub batteries: Vec<hardware::Battery>,
+    pub gpus: Vec<hardware::Gpu>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MonitorConfig {
+    pub cpu: bool,
+    pub memory: bool,
+    pub network: bool,
+    pub disk: bool,
+    pub temperature: bool,
+    pub fan: bool,
+    pub battery: bool,
+    pub gpu: bool,
+    /// Empty means automatically select active physical interfaces.
+    pub interfaces: Vec<String>,
+    pub mount: String,
+    pub temperature_sensor: String,
+    /// CPU, network, memory, disk I/O, temperature, GPU, capacity, battery, in seconds.
+    pub intervals: [u32; 8],
+}
+
+impl Default for MonitorConfig {
+    fn default() -> Self {
+        Self {
+            cpu: true,
+            memory: true,
+            network: true,
+            disk: true,
+            temperature: true,
+            fan: true,
+            battery: true,
+            gpu: false,
+            interfaces: Vec::new(),
+            mount: "/".into(),
+            temperature_sensor: String::new(),
+            intervals: [1, 1, 2, 2, 5, 5, 10, 15],
+        }
+    }
+}
+
+impl MonitorConfig {
+    pub fn from_selection(
+        metrics: &[String],
+        interfaces: Vec<String>,
+        mount: String,
+        intervals: Vec<u32>,
+        temperature_sensor: String,
+    ) -> Result<Self, &'static str> {
+        const VALID: &[&str] = &[
+            "cpu",
+            "memory",
+            "network",
+            "disk",
+            "temperature",
+            "fan",
+            "battery",
+            "gpu",
+        ];
+        if metrics.len() > VALID.len() || metrics.iter().any(|m| !VALID.contains(&m.as_str())) {
+            return Err("unknown monitor");
+        }
+        if interfaces.len() > 32
+            || interfaces.iter().any(|name| {
+                name.is_empty()
+                    || name.len() > 15
+                    || name == "."
+                    || name == ".."
+                    || name
+                        .bytes()
+                        .any(|b| b == b'/' || b == 0 || b.is_ascii_whitespace())
+            })
+        {
+            return Err("invalid network interface name");
+        }
+        if mount.len() > 4096 || !std::path::Path::new(&mount).is_absolute() || mount.contains('\0')
+        {
+            return Err("invalid disk mount path");
+        }
+        if temperature_sensor.len() > 255
+            || temperature_sensor.contains('\0')
+            || temperature_sensor.contains('\n')
+        {
+            return Err("invalid temperature sensor");
+        }
+        let intervals: [u32; 8] = intervals
+            .try_into()
+            .map_err(|_| "expected eight sampling intervals")?;
+        if intervals.iter().any(|seconds| !(1..=300).contains(seconds)) {
+            return Err("sampling intervals must be between 1 and 300 seconds");
+        }
+        let enabled = |name: &str| metrics.iter().any(|m| m == name);
+        let mut interfaces = interfaces;
+        interfaces.sort();
+        interfaces.dedup();
+        Ok(Self {
+            cpu: enabled("cpu"),
+            memory: enabled("memory"),
+            network: enabled("network"),
+            disk: enabled("disk"),
+            temperature: enabled("temperature"),
+            fan: enabled("fan"),
+            battery: enabled("battery"),
+            gpu: enabled("gpu"),
+            interfaces,
+            mount,
+            intervals,
+            temperature_sensor,
+        })
+    }
 }
 
 #[derive(Default)]
 pub struct Sampler {
+    config: MonitorConfig,
     previous_cpu: HashMap<String, CpuTimes>,
+    cpu_info_time: Option<Instant>,
     previous_network: HashMap<String, NetworkCounters>,
     previous_time: Option<Instant>,
+    cpu_time: Option<Instant>,
+    network_time: Option<Instant>,
     previous_boot_time: Option<Duration>,
     previous_disk: Option<(disk::IoCounters, Instant)>,
     memory_time: Option<Instant>,
     disk_capacity_time: Option<Instant>,
-    disk_capacity_pending: Option<std::sync::mpsc::Receiver<Option<disk::Capacity>>>,
+    disk_pending: Option<std::sync::mpsc::Receiver<DiskReading>>,
+    disk_io_time: Option<Instant>,
     sensor_time: Option<Instant>,
     battery_time: Option<Instant>,
+    gpu_time: Option<Instant>,
+    hardware_pending: Option<std::sync::mpsc::Receiver<HardwareReading>>,
     sample: Sample,
+}
+
+struct HardwareReading {
+    config: MonitorConfig,
+    temperature: Option<Option<f64>>,
+    fans: Option<Vec<Fan>>,
+    batteries: Option<Vec<hardware::Battery>>,
+    gpus: Option<Vec<hardware::Gpu>>,
+}
+
+struct DiskReading {
+    mount: String,
+    captured: Instant,
+    capacity: Option<Option<disk::Capacity>>,
+    io: Option<disk::IoCounters>,
 }
 
 fn due(last: Option<Instant>, now: Instant, interval: Duration) -> bool {
@@ -184,130 +320,313 @@ fn boot_time() -> Option<Duration> {
 }
 
 impl Sampler {
+    pub fn set_config(&mut self, config: MonitorConfig) {
+        if self.config != config {
+            self.config = config;
+            self.previous_cpu.clear();
+            self.cpu_time = None;
+            self.network_time = None;
+            self.cpu_info_time = None;
+            self.previous_network.clear();
+            self.previous_disk = None;
+            self.memory_time = None;
+            self.disk_capacity_time = None;
+            self.disk_io_time = None;
+            self.sensor_time = None;
+            self.battery_time = None;
+            self.gpu_time = None;
+            self.sample = Sample::default();
+        }
+    }
+
     pub fn sample(&mut self) -> Sample {
         let now = Instant::now();
         let boot = boot_time();
         self.sample.sampled_at_boot_microseconds =
             boot.and_then(|time| u64::try_from(time.as_micros()).ok());
-        let cpu = fs::read_to_string("/proc/stat")
-            .map(|v| parse_cpu(&v))
-            .unwrap_or_default();
-        let network = fs::read_to_string("/proc/net/dev")
-            .map(|v| parse_network(&v))
-            .unwrap_or_default();
         let elapsed = self.previous_time.map(|time| now.duration_since(time));
-        // Suspend can be detected by the difference between clocks, even after a short sleep.
         let suspended = boot.zip(self.previous_boot_time).zip(elapsed).is_some_and(
             |((now, previous), active)| {
                 now.saturating_sub(previous).saturating_sub(active) > Duration::from_secs(2)
             },
         );
-        let elapsed = elapsed.filter(|d| *d <= Duration::from_secs(30) && !suspended);
-        self.sample.cpu_percent = elapsed
-            .and_then(|_| cpu.get("cpu").zip(self.previous_cpu.get("cpu")))
-            .and_then(|(c, p)| cpu_usage(*p, *c));
-        self.sample.cpu_cores = if elapsed.is_some() {
-            cpu.iter()
-                .filter(|(name, _)| name.as_str() != "cpu")
-                .filter_map(|(name, current)| {
-                    self.previous_cpu
-                        .get(name)
-                        .and_then(|old| cpu_usage(*old, *current))
-                        .map(|value| (name.clone(), value))
-                })
-                .collect()
-        } else {
-            HashMap::new()
-        };
-        let mut rx = 0.0;
-        let mut tx = 0.0;
-        let mut found = false;
-        for name in physical_interfaces() {
-            if let (Some(old), Some(new), Some(dt)) = (
-                self.previous_network.get(&name),
-                network.get(&name),
-                elapsed,
-            ) && let (Some(r), Some(t)) = (rate(old.rx, new.rx, dt), rate(old.tx, new.tx, dt))
-            {
-                rx += r;
-                tx += t;
-                found = true;
-            }
+        if suspended {
+            self.previous_cpu.clear();
+            self.previous_network.clear();
+            self.cpu_time = None;
+            self.network_time = None;
+            self.sample.cpu_percent = None;
+            self.sample.cpu_cores.clear();
+            self.sample.rx_per_second = None;
+            self.sample.tx_per_second = None;
         }
-        self.sample.rx_per_second = found.then_some(rx);
-        self.sample.tx_per_second = found.then_some(tx);
-        if due(self.memory_time, now, Duration::from_secs(2)) {
+        let cpu_interval = Duration::from_secs(self.config.intervals[0] as u64);
+        if self.config.cpu
+            && due(
+                self.cpu_info_time,
+                now,
+                cpu_interval.max(Duration::from_secs(5)),
+            )
+        {
+            self.sample.cpu_info = fs::read_to_string("/proc/cpuinfo")
+                .ok()
+                .map(|v| cpu::read(&v, std::path::Path::new("/sys/devices/system/cpu")));
+            self.cpu_info_time = Some(now);
+        }
+        if self.config.cpu && due(self.cpu_time, now, cpu_interval) {
+            let cpu = fs::read_to_string("/proc/stat")
+                .map(|v| parse_cpu(&v))
+                .unwrap_or_default();
+            let valid = self.cpu_time.is_some_and(|time| {
+                now.duration_since(time)
+                    <= cpu_interval.saturating_mul(3).max(Duration::from_secs(30))
+            });
+            self.sample.cpu_percent = valid
+                .then(|| cpu.get("cpu").zip(self.previous_cpu.get("cpu")))
+                .flatten()
+                .and_then(|(c, p)| cpu_usage(*p, *c));
+            self.sample.cpu_cores = if valid {
+                cpu.iter()
+                    .filter(|(name, _)| name.as_str() != "cpu")
+                    .filter_map(|(name, current)| {
+                        self.previous_cpu
+                            .get(name)
+                            .and_then(|old| cpu_usage(*old, *current))
+                            .map(|value| (name.clone(), value))
+                    })
+                    .collect()
+            } else {
+                HashMap::new()
+            };
+            self.previous_cpu = cpu;
+            self.cpu_time = Some(now);
+        }
+        let network_interval = Duration::from_secs(self.config.intervals[1] as u64);
+        if self.config.network && due(self.network_time, now, network_interval) {
+            let network = fs::read_to_string("/proc/net/dev")
+                .map(|v| parse_network(&v))
+                .unwrap_or_default();
+            let elapsed = self
+                .network_time
+                .map(|time| now.duration_since(time))
+                .filter(|d| {
+                    *d <= network_interval
+                        .saturating_mul(3)
+                        .max(Duration::from_secs(30))
+                });
+            let mut rx = 0.0;
+            let mut tx = 0.0;
+            let mut found = false;
+            let mut totals = None::<(u64, u64)>;
+            let interfaces = if self.config.interfaces.is_empty() {
+                physical_interfaces()
+            } else {
+                self.config.interfaces.clone()
+            };
+            for name in interfaces {
+                if let Some(current) = network.get(&name) {
+                    let (r, t) = totals.unwrap_or((0, 0));
+                    totals = Some((r.saturating_add(current.rx), t.saturating_add(current.tx)));
+                }
+                if let (Some(old), Some(new), Some(dt)) = (
+                    self.previous_network.get(&name),
+                    network.get(&name),
+                    elapsed,
+                ) && let (Some(r), Some(t)) =
+                    (rate(old.rx, new.rx, dt), rate(old.tx, new.tx, dt))
+                {
+                    rx += r;
+                    tx += t;
+                    found = true;
+                }
+            }
+            self.sample.rx_per_second = found.then_some(rx);
+            self.sample.tx_per_second = found.then_some(tx);
+            self.sample.network_rx_bytes_total = totals.map(|v| v.0);
+            self.sample.network_tx_bytes_total = totals.map(|v| v.1);
+            self.previous_network = network;
+            self.network_time = Some(now);
+        }
+        if self.config.memory
+            && due(
+                self.memory_time,
+                now,
+                Duration::from_secs(self.config.intervals[2] as u64),
+            )
+        {
             self.sample.memory = fs::read_to_string("/proc/meminfo")
                 .ok()
                 .and_then(|v| parse_memory(&v));
             self.memory_time = Some(now);
-        }
-        let root = std::path::Path::new("/");
-        if let Some(receiver) = &self.disk_capacity_pending {
-            match receiver.try_recv() {
-                Ok(capacity) => {
-                    self.sample.disk = capacity;
-                    self.disk_capacity_pending = None;
-                }
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    self.sample.disk = None;
-                    self.disk_capacity_pending = None;
-                }
-                Err(std::sync::mpsc::TryRecvError::Empty) => {}
-            }
-        }
-        if self.disk_capacity_pending.is_none()
-            && due(self.disk_capacity_time, now, Duration::from_secs(10))
-        {
-            let (sender, receiver) = std::sync::mpsc::sync_channel(1);
-            std::thread::spawn(move || {
-                let _ = sender.send(disk::capacity(std::path::Path::new("/")));
-            });
-            self.disk_capacity_pending = Some(receiver);
-            self.disk_capacity_time = Some(now);
         }
         if suspended {
             self.previous_disk = None;
             self.sample.disk_read_per_second = None;
             self.sample.disk_write_per_second = None;
         }
-        if due(
-            self.previous_disk.map(|(_, time)| time),
-            now,
-            Duration::from_secs(2),
-        ) {
-            let current = disk::io_counters(root);
-            let rates = self
-                .previous_disk
-                .zip(current)
-                .and_then(|((old, time), new)| {
-                    let dt = now.duration_since(time);
-                    if dt > Duration::from_secs(30) {
-                        return None;
+        if let Some(receiver) = &self.disk_pending {
+            match receiver.try_recv() {
+                Ok(reading) => {
+                    if self.config.disk && reading.mount == self.config.mount {
+                        if let Some(capacity) = reading.capacity {
+                            self.sample.disk = capacity;
+                        }
+                        let rates =
+                            self.previous_disk
+                                .zip(reading.io)
+                                .and_then(|((old, time), new)| {
+                                    let dt = reading.captured.saturating_duration_since(time);
+                                    if dt
+                                        > Duration::from_secs(
+                                            (self.config.intervals[3] as u64 * 3).max(30),
+                                        )
+                                        || suspended
+                                    {
+                                        return None;
+                                    }
+                                    Some((
+                                        rate(old.read_bytes, new.read_bytes, dt)?,
+                                        rate(old.written_bytes, new.written_bytes, dt)?,
+                                    ))
+                                });
+                        self.sample.disk_read_per_second = rates.map(|v| v.0);
+                        self.sample.disk_write_per_second = rates.map(|v| v.1);
+                        self.previous_disk = reading.io.map(|io| (io, reading.captured));
                     }
-                    Some((
-                        rate(old.read_bytes, new.read_bytes, dt)?,
-                        rate(old.written_bytes, new.written_bytes, dt)?,
-                    ))
+                    self.disk_pending = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.sample.disk = None;
+                    self.sample.disk_read_per_second = None;
+                    self.sample.disk_write_per_second = None;
+                    self.disk_pending = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        if self.config.disk
+            && self.disk_pending.is_none()
+            && due(
+                self.disk_io_time,
+                now,
+                Duration::from_secs(self.config.intervals[3] as u64),
+            )
+        {
+            let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+            let mount = self.config.mount.clone();
+            let read_capacity = due(
+                self.disk_capacity_time,
+                now,
+                Duration::from_secs(self.config.intervals[6] as u64),
+            );
+            std::thread::spawn(move || {
+                let path = std::path::Path::new(&mount);
+                let capacity = read_capacity.then(|| disk::capacity(path));
+                let io = disk::io_counters(path);
+                let _ = sender.send(DiskReading {
+                    mount,
+                    captured: Instant::now(),
+                    capacity,
+                    io,
                 });
-            self.sample.disk_read_per_second = rates.map(|v| v.0);
-            self.sample.disk_write_per_second = rates.map(|v| v.1);
-            self.previous_disk = current.map(|v| (v, now));
+            });
+            self.disk_pending = Some(receiver);
+            self.disk_io_time = Some(now);
+            if read_capacity {
+                self.disk_capacity_time = Some(now);
+            }
         }
-        if due(self.sensor_time, now, Duration::from_secs(5)) {
-            let hwmon = std::path::Path::new("/sys/class/hwmon");
-            self.sample.cpu_temperature =
-                hardware::cpu_temperature(&hardware::temperatures_at(hwmon));
-            self.sample.fans = fans_at(hwmon);
-            self.sensor_time = Some(now);
+        if let Some(receiver) = &self.hardware_pending {
+            match receiver.try_recv() {
+                Ok(reading) => {
+                    if reading.config == self.config {
+                        if let Some(value) = reading.temperature {
+                            self.sample.cpu_temperature = value;
+                        }
+                        if let Some(value) = reading.fans {
+                            self.sample.fans = value;
+                        }
+                        if let Some(value) = reading.batteries {
+                            self.sample.batteries = value;
+                        }
+                        if let Some(value) = reading.gpus {
+                            self.sample.gpus = value;
+                        }
+                    }
+                    self.hardware_pending = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.hardware_pending = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
         }
-        if due(self.battery_time, now, Duration::from_secs(15)) {
-            self.sample.batteries =
-                hardware::batteries_at(std::path::Path::new("/sys/class/power_supply"));
-            self.battery_time = Some(now);
+        let sensors_due = (self.config.temperature || self.config.fan)
+            && due(
+                self.sensor_time,
+                now,
+                Duration::from_secs(self.config.intervals[4] as u64),
+            );
+        let battery_due = self.config.battery
+            && due(
+                self.battery_time,
+                now,
+                Duration::from_secs(self.config.intervals[7] as u64),
+            );
+        let gpu_due = self.config.gpu
+            && due(
+                self.gpu_time,
+                now,
+                Duration::from_secs(self.config.intervals[5] as u64),
+            );
+        if self.hardware_pending.is_none() && (sensors_due || battery_due || gpu_due) {
+            let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+            let config = self.config.clone();
+            std::thread::spawn(move || {
+                let hwmon = std::path::Path::new("/sys/class/hwmon");
+                let temperature = (sensors_due && config.temperature).then(|| {
+                    let sensors = hardware::temperatures_at(hwmon);
+                    if config.temperature_sensor.is_empty() {
+                        hardware::cpu_temperature(&sensors).or_else(|| {
+                            hardware::thermal_cpu_temperature(std::path::Path::new(
+                                "/sys/class/thermal",
+                            ))
+                        })
+                    } else {
+                        sensors
+                            .iter()
+                            .find(|sensor| {
+                                format!("{} / {}", sensor.chip, sensor.label)
+                                    == config.temperature_sensor
+                            })
+                            .map(|sensor| sensor.celsius)
+                    }
+                });
+                let fans = (sensors_due && config.fan).then(|| fans_at(hwmon));
+                let batteries = battery_due.then(|| {
+                    hardware::batteries_at(std::path::Path::new("/sys/class/power_supply"))
+                });
+                let gpus =
+                    gpu_due.then(|| hardware::gpus_at(std::path::Path::new("/sys/class/drm")));
+                let _ = sender.send(HardwareReading {
+                    config,
+                    temperature,
+                    fans,
+                    batteries,
+                    gpus,
+                });
+            });
+            self.hardware_pending = Some(receiver);
+            if sensors_due {
+                self.sensor_time = Some(now);
+            }
+            if battery_due {
+                self.battery_time = Some(now);
+            }
+            if gpu_due {
+                self.gpu_time = Some(now);
+            }
         }
-        self.previous_cpu = cpu;
-        self.previous_network = network;
         self.previous_time = Some(now);
         self.previous_boot_time = boot;
         self.sample.clone()

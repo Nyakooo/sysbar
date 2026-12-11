@@ -93,7 +93,25 @@ fn main() {
             let mut sampler = Sampler::default();
             sampler.sample();
             thread::sleep(Duration::from_secs(1));
-            println!("{:#?}", sampler.sample());
+            let sample = sampler.sample();
+            match env::args().nth(2).as_deref() {
+                Some("--json") => {
+                    let cpu_info = sample.cpu_info.as_ref().map(|c| serde_json::json!({"model": c.model, "logical_cores": c.logical_cores, "physical_cores": c.physical_cores, "frequency_mhz": c.frequency_mhz}));
+                    let memory = sample.memory.map(|m| serde_json::json!({"total_bytes": m.total, "available_bytes": m.available, "used_bytes": m.used(), "swap_total_bytes": m.swap_total, "swap_used_bytes": m.swap_used()}));
+                    let disk = sample.disk.map(|d| serde_json::json!({"total_bytes": d.total, "used_bytes": d.used, "available_bytes": d.available}));
+                    let fans: Vec<_> = sample.fans.iter().map(|fan| serde_json::json!({"chip": fan.chip, "label": fan.label, "rpm": fan.rpm})).collect();
+                    let batteries: Vec<_> = sample.batteries.iter().map(|b| serde_json::json!({"name": b.name, "percent": b.percent, "status": b.status, "health_percent": b.health_percent, "power_watts": b.power_watts, "seconds_remaining": b.seconds_remaining})).collect();
+                    println!(
+                        "{}",
+                        serde_json::json!({"sampled_at_boot_microseconds": sample.sampled_at_boot_microseconds, "cpu_percent": sample.cpu_percent, "cpu_info": cpu_info, "cpu_cores": sample.cpu_cores, "memory": memory, "network_rx_bytes_per_second": sample.rx_per_second, "network_tx_bytes_per_second": sample.tx_per_second, "network_rx_bytes_total": sample.network_rx_bytes_total, "network_tx_bytes_total": sample.network_tx_bytes_total, "disk": disk, "disk_read_bytes_per_second": sample.disk_read_per_second, "disk_write_bytes_per_second": sample.disk_write_per_second, "cpu_temperature_celsius": sample.cpu_temperature, "fans": fans, "batteries": batteries})
+                    );
+                }
+                None => println!("{sample:#?}"),
+                Some(arg) => {
+                    eprintln!("Unknown snapshot option: {arg}");
+                    std::process::exit(2);
+                }
+            }
         }
         None | Some("--help" | "-h") => println!(
             "SysBar {}\n\nUsage: sysbar [--help|--version|snapshot|interfaces|sensors|status|doctor|serve]",

@@ -1,11 +1,15 @@
 <node>
   <interface name="io.github.Nyakooo.SysBar1">
     <method name="GetVersion"><arg type="s" direction="out"/></method>
+    <method name="GetCapabilities"><arg type="as" direction="out"/></method>
     <method name="GetSnapshot"><arg type="a{sv}" direction="out"/></method>
     <method name="GetHistory"><arg type="s" direction="in"/><arg type="a(td)" direction="out"/></method>
+    <method name="SetConfig"><arg type="as" direction="in"/><arg type="as" direction="in"/><arg type="s" direction="in"/><arg type="au" direction="in"/><arg type="s" direction="in"/></method>
     <method name="Subscribe"/>
     <method name="Unsubscribe"/>
     <method name="GetHealth"><arg type="s" direction="out"/></method>
     <signal name="MetricsUpdated"/>
+    <signal name="ConfigChanged"/>
+    <signal name="CapabilitiesChanged"/>
   </interface>
 </node>
