@@ -285,6 +285,7 @@ pub struct Sampler {
     gpu_time: Option<Instant>,
     hardware_pending: Option<std::sync::mpsc::Receiver<HardwareReading>>,
     sample: Sample,
+    config_changed: bool,
 }
 
 struct HardwareReading {
@@ -336,20 +337,25 @@ impl Sampler {
             self.battery_time = None;
             self.gpu_time = None;
             self.sample = Sample::default();
+            self.config_changed = true;
         }
     }
 
     pub fn sample(&mut self) -> Sample {
+        self.refresh();
+        self.sample.clone()
+    }
+
+    pub fn refresh(&mut self) -> Option<&Sample> {
         let now = Instant::now();
         let boot = boot_time();
-        self.sample.sampled_at_boot_microseconds =
-            boot.and_then(|time| u64::try_from(time.as_micros()).ok());
         let elapsed = self.previous_time.map(|time| now.duration_since(time));
         let suspended = boot.zip(self.previous_boot_time).zip(elapsed).is_some_and(
             |((now, previous), active)| {
                 now.saturating_sub(previous).saturating_sub(active) > Duration::from_secs(2)
             },
         );
+        let mut updated = self.previous_time.is_none() || self.config_changed || suspended;
         if suspended {
             self.previous_cpu.clear();
             self.previous_network.clear();
@@ -368,12 +374,14 @@ impl Sampler {
                 cpu_interval.max(Duration::from_secs(5)),
             )
         {
+            updated = true;
             self.sample.cpu_info = fs::read_to_string("/proc/cpuinfo")
                 .ok()
                 .map(|v| cpu::read(&v, std::path::Path::new("/sys/devices/system/cpu")));
             self.cpu_info_time = Some(now);
         }
         if self.config.cpu && due(self.cpu_time, now, cpu_interval) {
+            updated = true;
             let cpu = fs::read_to_string("/proc/stat")
                 .map(|v| parse_cpu(&v))
                 .unwrap_or_default();
@@ -403,6 +411,7 @@ impl Sampler {
         }
         let network_interval = Duration::from_secs(self.config.intervals[1] as u64);
         if self.config.network && due(self.network_time, now, network_interval) {
+            updated = true;
             let network = fs::read_to_string("/proc/net/dev")
                 .map(|v| parse_network(&v))
                 .unwrap_or_default();
@@ -454,6 +463,7 @@ impl Sampler {
                 Duration::from_secs(self.config.intervals[2] as u64),
             )
         {
+            updated = true;
             self.sample.memory = fs::read_to_string("/proc/meminfo")
                 .ok()
                 .and_then(|v| parse_memory(&v));
@@ -468,6 +478,7 @@ impl Sampler {
             match receiver.try_recv() {
                 Ok(reading) => {
                     if self.config.disk && reading.mount == self.config.mount {
+                        updated = true;
                         if let Some(capacity) = reading.capacity {
                             self.sample.disk = capacity;
                         }
@@ -496,6 +507,7 @@ impl Sampler {
                     self.disk_pending = None;
                 }
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    updated = true;
                     self.sample.disk = None;
                     self.sample.disk_read_per_second = None;
                     self.sample.disk_write_per_second = None;
@@ -540,6 +552,7 @@ impl Sampler {
             match receiver.try_recv() {
                 Ok(reading) => {
                     if reading.config == self.config {
+                        updated = true;
                         if let Some(value) = reading.temperature {
                             self.sample.cpu_temperature = value;
                         }
@@ -629,7 +642,12 @@ impl Sampler {
         }
         self.previous_time = Some(now);
         self.previous_boot_time = boot;
-        self.sample.clone()
+        self.config_changed = false;
+        if updated {
+            self.sample.sampled_at_boot_microseconds =
+                boot.and_then(|time| u64::try_from(time.as_micros()).ok());
+        }
+        updated.then_some(&self.sample)
     }
 }
 

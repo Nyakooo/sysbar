@@ -19,7 +19,9 @@ export class Client {
         this._onUpdate = onUpdate;
         this._cancellable = new Gio.Cancellable();
         this._proxy = null;
+        this._owner = null;
         this._inFlight = false;
+        this._snapshotPending = false;
         this._retry = 0;
         this._delay = 1;
         Gio.DBusProxy.new_for_bus(Gio.BusType.SYSTEM, Gio.DBusProxyFlags.DO_NOT_AUTO_START,
@@ -40,20 +42,30 @@ export class Client {
         this._watch = Gio.bus_watch_name(Gio.BusType.SESSION, NAME,
             Gio.BusNameWatcherFlags.AUTO_START,
             (_connection, _name, owner) => this._appeared(owner),
-            () => this._vanished());
+            () => {
+                this._owner = null;
+                this._connectionFailed();
+            });
     }
 
     _appeared(owner) {
         if (this._cancellable.is_cancelled())
             return;
         this._cancelRetry();
+        this._owner = owner;
         this._delay = 1;
+        this._connect(owner);
+    }
+
+    _connect(owner) {
         Gio.DBusProxy.new_for_bus(Gio.BusType.SESSION, Gio.DBusProxyFlags.DO_NOT_AUTO_START,
             null, NAME, PATH, IFACE, this._cancellable, (_source, result) => {
                 try {
                     const proxy = Gio.DBusProxy.new_for_bus_finish(result);
-                    if (this._cancellable.is_cancelled() || proxy.g_name_owner !== owner)
+                    if (this._cancellable.is_cancelled() || this._owner !== owner)
                         return;
+                    if (proxy.g_name_owner !== owner)
+                        throw new Error('service owner changed during connection');
                     this._proxy = proxy;
                     this._signal = proxy.connect('g-signal', (_proxy, _sender, signal) => {
                         if (signal === 'MetricsUpdated')
@@ -73,48 +85,56 @@ export class Client {
                                         try {
                                             proxy.call_finish(callResult);
                                             if (this._cancellable.is_cancelled() || proxy !== this._proxy) return;
+                                            this._delay = 1;
                                             this._subscribed = true;
                                             this._sendConfig();
                                             this._getSnapshot();
                                         } catch (error) {
                                             if (!this._cancellable.is_cancelled() && proxy === this._proxy) {
                                                 console.warn(`SysBar subscription failed: ${error.message}`);
-                                                this._vanished();
+                                                this._connectionFailed();
                                             }
                                         }
                                     });
                             } catch (error) {
                                 if (!this._cancellable.is_cancelled() && proxy === this._proxy) {
                                     console.warn(`SysBar version check failed: ${error.message}`);
-                                    this._vanished();
+                                    this._connectionFailed();
                                 }
                             }
                         });
                 } catch (error) {
-                    if (!this._cancellable.is_cancelled()) {
+                    if (!this._cancellable.is_cancelled() && this._owner === owner) {
                         console.warn(`SysBar connection failed: ${error.message}`);
-                        this._vanished();
+                        this._connectionFailed();
                     }
                 }
             });
     }
 
     _getSnapshot() {
-        if (!this._proxy || this._inFlight)
+        if (!this._subscribed)
             return;
+        if (this._inFlight) {
+            this._snapshotPending = true;
+            return;
+        }
+        this._snapshotPending = false;
         const proxy = this._proxy;
         this._inFlight = true;
         proxy.call('GetSnapshot', null, Gio.DBusCallFlags.NONE, 5000, this._cancellable,
             (_proxy, result) => {
+                if (this._cancellable.is_cancelled() || proxy !== this._proxy)
+                    return;
                 this._inFlight = false;
                 try {
-                    const snapshot = unpackSnapshot(proxy.call_finish(result));
-                    if (!this._cancellable.is_cancelled() && proxy === this._proxy)
-                        this._onUpdate(snapshot);
+                    this._onUpdate(unpackSnapshot(proxy.call_finish(result)));
                 } catch (error) {
                     if (!this._cancellable.is_cancelled() && proxy === this._proxy)
                         console.warn(`SysBar snapshot failed: ${error.message}`);
                 }
+                if (this._snapshotPending)
+                    this._getSnapshot();
             });
     }
 
@@ -147,7 +167,7 @@ export class Client {
             });
     }
 
-    _vanished() {
+    _connectionFailed() {
         if (this._cancellable.is_cancelled())
             return;
         this._clearProxy();
@@ -158,14 +178,18 @@ export class Client {
         this._delay = Math.min(this._delay * 2, 60);
         this._retry = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, delay, () => {
             this._retry = 0;
+            if (this._owner) {
+                this._connect(this._owner);
+                return GLib.SOURCE_REMOVE;
+            }
             Gio.DBus.session.call('org.freedesktop.DBus', '/org/freedesktop/DBus',
                 'org.freedesktop.DBus', 'StartServiceByName', new GLib.Variant('(su)', [NAME, 0]),
                 null, Gio.DBusCallFlags.NONE, 5000, this._cancellable, (bus, result) => {
                     try {
                         bus.call_finish(result);
                     } catch (_error) {
-                        if (!this._cancellable.is_cancelled())
-                            this._vanished();
+                        if (!this._cancellable.is_cancelled() && !this._owner)
+                            this._connectionFailed();
                     }
                 });
             return GLib.SOURCE_REMOVE;
@@ -186,6 +210,7 @@ export class Client {
         this._subscribed = false;
         this._proxy = null;
         this._inFlight = false;
+        this._snapshotPending = false;
     }
 
     destroy() {

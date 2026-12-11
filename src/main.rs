@@ -1,7 +1,10 @@
 mod service;
 
-use std::{env, thread, time::Duration};
-use sysbar::{Sampler, fans_at};
+use std::{
+    env, thread,
+    time::{Duration, Instant},
+};
+use sysbar::{MonitorConfig, Sampler, fans_at};
 
 fn main() {
     match env::args().nth(1).as_deref() {
@@ -90,10 +93,19 @@ fn main() {
             }
         }
         Some("snapshot") => {
+            let mut config = MonitorConfig::default();
+            config.intervals[..4].fill(1);
             let mut sampler = Sampler::default();
+            sampler.set_config(config);
             sampler.sample();
             thread::sleep(Duration::from_secs(1));
-            let sample = sampler.sample();
+            let mut sample = sampler.sample();
+            let deadline = Instant::now() + Duration::from_millis(250);
+            // The second disk read runs on a worker. Give it time to return.
+            while sample.disk_read_per_second.is_none() && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(20));
+                sample = sampler.sample();
+            }
             match env::args().nth(2).as_deref() {
                 Some("--json") => {
                     let cpu_info = sample.cpu_info.as_ref().map(|c| serde_json::json!({"model": c.model, "logical_cores": c.logical_cores, "physical_cores": c.physical_cores, "frequency_mhz": c.frequency_mhz}));

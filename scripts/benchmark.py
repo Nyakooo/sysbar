@@ -32,8 +32,14 @@ def run(args):
         for _ in range(100):
             if service.poll() is not None:
                 raise RuntimeError('service exited before accepting connections')
-            ready = subprocess.run(['gdbus', 'introspect', '--session', '--dest', 'io.github.Nyakooo.SysBar', '--object-path', '/io/github/Nyakooo/SysBar'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            if ready.returncode == 0:
+            owner = subprocess.run([
+                'gdbus', 'call', '--session', '--dest', 'org.freedesktop.DBus',
+                '--object-path', '/org/freedesktop/DBus', '--method',
+                'org.freedesktop.DBus.GetConnectionUnixProcessID', 'io.github.Nyakooo.SysBar',
+            ], capture_output=True, text=True, timeout=5)
+            if owner.returncode == 0:
+                if owner.stdout.strip() != f'(uint32 {service.pid},)':
+                    raise RuntimeError('another process owns the SysBar bus name')
                 break
             time.sleep(0.1)
         else:

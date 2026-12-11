@@ -37,7 +37,7 @@ In an environment with the build dependencies installed, build and install a loc
 ```sh
 make check
 make package
-sudo apt install ./dist/sysbar_0.3.0_amd64.deb
+sudo apt install ./dist/sysbar_0.3.1_amd64.deb
 ```
 
 The example package is for amd64. Use the package for your architecture. After installation, enable the extension from your GNOME user session:

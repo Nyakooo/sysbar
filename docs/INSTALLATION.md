@@ -26,7 +26,7 @@ The package is written to `dist/sysbar_<version>_<architecture>.deb`. The packag
 To install a package on a supported test system:
 
 ```sh
-sudo apt install ./dist/sysbar_0.3.0_amd64.deb
+sudo apt install ./dist/sysbar_0.3.1_amd64.deb
 gnome-extensions enable sysbar@nyaco.cn
 ```
 

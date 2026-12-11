@@ -154,7 +154,11 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
             });
         });
         this.menu.addMenuItem(this._quitItem);
-        this._settingsChanged = settings.connect('changed', () => this._render());
+        this._settingsChanged = settings.connect('changed', (_settings, key) => {
+            this._render();
+            if (this.menu.isOpen && ['chart-type', 'history-seconds'].includes(key))
+                this._updateHistory();
+        });
         this._updateCancellable = new Gio.Cancellable();
         this._updateSettingsChanged = settings.connect('changed::check-updates', () => {
             if (settings.get_boolean('check-updates')) this._checkForUpdates();
@@ -169,6 +173,9 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
             return GLib.SOURCE_REMOVE;
         });
         this._client = new Client(snapshot => { this._snapshot = snapshot; this._render(); if (snapshot && this.menu.isOpen) this._updateHistory(); }, settings, extension.metadata['version-name']);
+        this.menu.connect('open-state-changed', (_menu, open) => {
+            if (open && this._snapshot) this._updateHistory();
+        });
         this._sessionChanged = Main.sessionMode.connect('updated', () => this._client.setLocked(Main.sessionMode.isLocked));
         this._client.setLocked(Main.sessionMode.isLocked);
         this._render();

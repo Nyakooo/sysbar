@@ -3,6 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 cargo build --locked
 export GIO_USE_VFS=local
+dbus-run-session -- gjs -m tests/client-retry.js
 exec dbus-run-session -- sh -eu -c '
     if target/debug/sysbar status > /dev/null; then
         echo "status reported a service before startup" >&2; exit 1

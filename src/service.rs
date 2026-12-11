@@ -265,8 +265,8 @@ pub fn run() -> zbus::Result<()> {
     let mut idle_since = Instant::now();
     let mut next_cleanup = Instant::now();
     loop {
-        let clients = state.lock().unwrap().clients.clone();
         if Instant::now() >= next_cleanup {
+            let clients = state.lock().unwrap().clients.clone();
             for client in clients {
                 let alive = client
                     .as_str()
@@ -287,46 +287,47 @@ pub fn run() -> zbus::Result<()> {
         } else {
             idle_since = Instant::now();
             sampler.set_config(state.lock().unwrap().config.clone());
-            let sample = sampler.sample();
-            let capabilities_changed = {
-                let mut state = state.lock().unwrap();
-                let capabilities = available_metrics(&sample);
-                let changed = capabilities != state.capabilities;
-                state.capabilities = capabilities;
-                if let Some(timestamp) = sample.sampled_at_boot_microseconds {
-                    let memory_percent = sample.memory.and_then(|m| {
-                        (m.total > 0).then(|| m.used() as f64 * 100.0 / m.total as f64)
-                    });
-                    for (key, value) in [
-                        ("cpu", sample.cpu_percent),
-                        ("memory", memory_percent),
-                        ("network_rx", sample.rx_per_second),
-                        ("network_tx", sample.tx_per_second),
-                        ("disk_read", sample.disk_read_per_second),
-                        ("disk_write", sample.disk_write_per_second),
-                    ] {
-                        if let Some(value) = value {
-                            state
-                                .history
-                                .entry(key.to_string())
-                                .or_insert_with(|| sysbar::history::History::new(300))
-                                .push((timestamp, value));
+            if let Some(sample) = sampler.refresh() {
+                let capabilities_changed = {
+                    let mut state = state.lock().unwrap();
+                    let capabilities = available_metrics(sample);
+                    let changed = capabilities != state.capabilities;
+                    state.capabilities = capabilities;
+                    if let Some(timestamp) = sample.sampled_at_boot_microseconds {
+                        let memory_percent = sample.memory.and_then(|m| {
+                            (m.total > 0).then(|| m.used() as f64 * 100.0 / m.total as f64)
+                        });
+                        for (key, value) in [
+                            ("cpu", sample.cpu_percent),
+                            ("memory", memory_percent),
+                            ("network_rx", sample.rx_per_second),
+                            ("network_tx", sample.tx_per_second),
+                            ("disk_read", sample.disk_read_per_second),
+                            ("disk_write", sample.disk_write_per_second),
+                        ] {
+                            if let Some(value) = value {
+                                state
+                                    .history
+                                    .entry(key.to_string())
+                                    .or_insert_with(|| sysbar::history::History::new(300))
+                                    .push((timestamp, value));
+                            }
                         }
                     }
+                    state.sample = sample.clone();
+                    changed
+                };
+                if capabilities_changed {
+                    connection.emit_signal(
+                        None::<&str>,
+                        PATH,
+                        INTERFACE,
+                        "CapabilitiesChanged",
+                        &(),
+                    )?;
                 }
-                state.sample = sample;
-                changed
-            };
-            if capabilities_changed {
-                connection.emit_signal(
-                    None::<&str>,
-                    PATH,
-                    INTERFACE,
-                    "CapabilitiesChanged",
-                    &(),
-                )?;
+                connection.emit_signal(None::<&str>, PATH, INTERFACE, "MetricsUpdated", &())?;
             }
-            connection.emit_signal(None::<&str>, PATH, INTERFACE, "MetricsUpdated", &())?;
         }
         std::thread::sleep(Duration::from_secs(1));
     }

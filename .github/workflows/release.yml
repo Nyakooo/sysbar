@@ -58,7 +58,7 @@ jobs:
           sha256sum ./*.deb > SHA256SUMS
           cat > RELEASE-NOTES.md <<'NOTES'
           ## What's included
-          SysBar displays CPU, memory, temperature, network and available fan speeds in the GNOME top bar. This release includes an application launcher, login startup controls, aggregated network display, update checks and a checksum-verified installer.
+          SysBar displays CPU, memory, temperature, network and available fan speeds in the GNOME top bar. This release improves recovery from D-Bus handshake failures, skips redundant panel updates between samples, and restores disk I/O rates in CLI snapshots on supported filesystems.
 
           ## Installation
           Download the DEB matching your architecture and install it with `sudo apt install ./sysbar_<version>_<architecture>.deb`. In your GNOME session, sign out and back in, then enable the extension with `gnome-extensions enable sysbar@nyaco.cn` if necessary. Existing installations should also sign out and back in after upgrading.
@@ -66,7 +66,7 @@ jobs:
           To install the latest release, run `curl -fsSL https://raw.githubusercontent.com/Nyakooo/sysbar/master/scripts/install.sh | bash`.
 
           ## Compatibility and limitations
-          This build is under development. Only GNOME Shell 50 is declared supported and has partial isolated-session testing. Ubuntu 24.04, arm64 behavior, GPU hardware support, real-session upgrades, and long-duration stability have not yet been fully validated.
+          This build is under development. Only GNOME Shell 50 is declared supported and has partial isolated-session testing. Ubuntu 24.04, arm64 behavior, GPU hardware support, real-session upgrades, and long-duration stability have not yet been fully validated. End-to-end GNOME Shell performance and the CPU usage target remain unverified.
           NOTES
       - name: Publish tagged release
         env:

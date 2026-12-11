@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1
+
+- Retry transient D-Bus handshake failures while the service remains online.
+- Publish snapshots only after sampling or a state change, and refresh chart history when opening the menu.
+- Report disk I/O rates in CLI snapshots on supported filesystems.
+- Verify the benchmark process owns the D-Bus name before recording results.
+
 ## 0.3.0
 
 - Added Linux metric collection, session D-Bus service, GNOME panel and preferences.
