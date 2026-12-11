@@ -25,7 +25,7 @@ jobs:
           test "v$version" = "$GITHUB_REF_NAME"
           test "$(dpkg --print-architecture)" = '${{ matrix.arch }}'
       - name: Install build dependencies
-        run: sudo apt-get update && sudo apt-get install -y gjs dbus-x11 dpkg-dev binutils
+        run: sudo apt-get update && sudo apt-get install -y gjs dbus-x11 dpkg-dev binutils gir1.2-soup-3.0
       - name: Check and build
         run: |
           make check
@@ -57,11 +57,16 @@ jobs:
           test "$(find . -maxdepth 1 -name '*.deb' | wc -l)" -eq 2
           sha256sum ./*.deb > SHA256SUMS
           cat > RELEASE-NOTES.md <<'NOTES'
+          ## What's included
+          SysBar displays CPU, memory, temperature, network and available fan speeds in the GNOME top bar. This release includes an application launcher, login startup controls, aggregated network display, update checks and a checksum-verified installer.
+
           ## Installation
-          Download the DEB matching your architecture, then run `sudo apt install ./sysbar_<version>_<architecture>.deb` and `gnome-extensions enable sysbar@nyaco.cn`.
+          Download the DEB matching your architecture and install it with `sudo apt install ./sysbar_<version>_<architecture>.deb`. In your GNOME session, sign out and back in, then enable the extension with `gnome-extensions enable sysbar@nyaco.cn` if necessary. Existing installations should also sign out and back in after upgrading.
+
+          To install the latest release, run `curl -fsSL https://raw.githubusercontent.com/Nyakooo/sysbar/master/scripts/install.sh | bash`.
 
           ## Compatibility and limitations
-          This build is under development. GNOME Shell 50 has only partial isolated-session testing; Ubuntu 24.04 and 26.04 desktop compatibility, arm64 behavior, GPU hardware support, and long-duration stability have not yet been fully validated.
+          This build is under development. Only GNOME Shell 50 is declared supported and has partial isolated-session testing. Ubuntu 24.04, arm64 behavior, GPU hardware support, real-session upgrades, and long-duration stability have not yet been fully validated.
           NOTES
       - name: Publish tagged release
         env:

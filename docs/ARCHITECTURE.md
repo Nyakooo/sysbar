@@ -1,6 +1,6 @@
 # Architecture (work in progress)
 
-SysBar targets a GNOME Shell extension backed by an unprivileged Rust service on the session D-Bus. The service samples Linux kernel interfaces; the extension renders the data and owns persistent GSettings. No telemetry or network service is needed.
+SysBar targets a GNOME Shell extension backed by an unprivileged Rust service on the session D-Bus. The service samples Linux kernel interfaces; the extension renders the data and owns persistent GSettings. It sends no telemetry; the extension optionally checks GitHub Releases for updates.
 
 The sampler keeps previous CPU, interface and disk counters. Counter resets, newly appearing devices and the first sample produce an unavailable rate rather than a fabricated zero. Elapsed time uses a monotonic clock. The difference between that clock and Linux `CLOCK_BOOTTIME` detects suspend and invalidates rate baselines. Memory, disk capacity, temperature, fan and battery inputs are sampled at lower intervals than CPU and network. Hardware sensors may be absent or inaccessible.
 

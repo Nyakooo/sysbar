@@ -2,9 +2,19 @@
 
 SysBar is still under development. The current extension targets GNOME Shell 50; the build has not completed the full Ubuntu compatibility or long-duration stability checks. Do not treat a locally built package as an official release.
 
+## Install the latest release
+
+Once a stable GitHub Release with DEB packages and `SHA256SUMS` is published, run:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Nyakooo/sysbar/master/scripts/install.sh | bash
+```
+
+The script supports amd64 and arm64, verifies the package checksum and metadata, and uses `sudo apt-get` to install it. It refuses to proceed if a user-level SysBar extension already exists. Sign out and back in after installation.
+
 ## Build a DEB
 
-Install Rust stable, the Rust formatting and Clippy components, `dpkg-dev`, `binutils`, `libglib2.0-bin`, Node.js (for JavaScript syntax checks), and Python 3. Then run:
+Install Rust stable, the Rust formatting and Clippy components, `dpkg-dev`, `binutils`, `libglib2.0-bin`, `gjs`, `gir1.2-soup-3.0`, Node.js (for JavaScript syntax checks), and Python 3. Then run:
 
 ```sh
 make check
@@ -16,7 +26,7 @@ The package is written to `dist/sysbar_<version>_<architecture>.deb`. The packag
 To install a package on a supported test system:
 
 ```sh
-sudo apt install ./dist/sysbar_0.2.0_amd64.deb
+sudo apt install ./dist/sysbar_0.3.0_amd64.deb
 gnome-extensions enable sysbar@nyaco.cn
 ```
 
