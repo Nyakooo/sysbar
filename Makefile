@@ -8,6 +8,8 @@ test:
 
 check:
 	./scripts/check-extension.sh
+	python3 tests/test-updates.py
+	python3 tests/test-installer.py
 	cargo fmt --check
 	cargo clippy --locked --all-targets -- -D warnings
 	cargo test --locked

@@ -6,6 +6,8 @@ cargo build --locked
 test_root=$(mktemp -d)
 trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)" "$test_root"' EXIT
 mkdir -p "$test_root/runtime" "$test_root/config" "$test_root/data/gnome-shell/extensions/sysbar@nyaco.cn" "$test_root/data/dbus-1/services" "$test_root/data/gnome-shell/extensions/sysbar-test@nyaco.cn"
+mkdir -p "$test_root/data/applications"
+cp packaging/io.github.Nyakooo.SysBar.desktop "$test_root/data/applications/"
 chmod 700 "$test_root/runtime"
 cp -r tests/gnome-probe/. "$test_root/data/gnome-shell/extensions/sysbar-test@nyaco.cn/"
 cp -r extension/. "$test_root/data/gnome-shell/extensions/sysbar@nyaco.cn/"
@@ -34,6 +36,22 @@ dbus-run-session -- sh -eu -c '
     info=$(LC_ALL=C gnome-extensions info sysbar@nyaco.cn)
     printf "%s\n" "$info"
     printf "%s\n" "$info" | grep -q "State: ACTIVE" || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
+    startup="$XDG_CONFIG_HOME/autostart/io.github.Nyakooo.SysBar.desktop"
+    grep -q "^Exec=gnome-extensions enable sysbar@nyaco.cn$" "$startup"
+    gsettings set io.github.Nyakooo.SysBar start-on-login false
+    sleep 1
+    grep -q "^Exec=gnome-extensions disable sysbar@nyaco.cn$" "$startup"
+    gsettings set io.github.Nyakooo.SysBar start-on-login true
+    sleep 1
+    grep -q "^Exec=gnome-extensions enable sysbar@nyaco.cn$" "$startup"
+    state=$(gdbus call --session --dest io.github.Nyakooo.SysBar.Test --object-path /io/github/Nyakooo/SysBar/Test --method io.github.Nyakooo.SysBar.Test.State)
+    printf "%s\n" "$state" | grep -q '\''"spacing":2,"iconSpacing":1'\'' || { echo "default spacing incorrect: $state"; exit 1; }
+    gsettings set io.github.Nyakooo.SysBar module-spacing 5
+    sleep 1
+    state=$(gdbus call --session --dest io.github.Nyakooo.SysBar.Test --object-path /io/github/Nyakooo/SysBar/Test --method io.github.Nyakooo.SysBar.Test.State)
+    printf "%s\n" "$state" | grep -q '\''"spacing":5,"iconSpacing":1'\'' || { echo "custom spacing incorrect: $state"; exit 1; }
+    gsettings reset io.github.Nyakooo.SysBar module-spacing
+    gjs tests/gnome-network-client.js
     gdbus call --session --dest io.github.Nyakooo.SysBar --object-path /io/github/Nyakooo/SysBar --method io.github.Nyakooo.SysBar1.GetSnapshot | grep -q cpu_percent || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
     gjs tests/gnome-probe-client.js || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
     sleep 2
@@ -55,11 +73,11 @@ dbus-run-session -- sh -eu -c '
     new_pid=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.GetConnectionUnixProcessID io.github.Nyakooo.SysBar | sed -n "s/.*uint32 \([0-9][0-9]*\).*/\1/p")
     [ "$service_pid" != "$new_pid" ] || { echo "service did not restart"; exit 1; }
     gjs tests/gnome-probe-client.js || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
-    gnome-extensions disable sysbar@nyaco.cn
+    gdbus call --session --dest io.github.Nyakooo.SysBar.Test --object-path /io/github/Nyakooo/SysBar/Test --method io.github.Nyakooo.SysBar.Test.Quit
     sleep 2
     info=$(LC_ALL=C gnome-extensions info sysbar@nyaco.cn)
     printf "%s\n" "$info" | grep -q "State: INACTIVE" || { printf "%s\n" "$info"; cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
-    gnome-extensions enable sysbar@nyaco.cn
+    gtk-launch io.github.Nyakooo.SysBar
     sleep 4
     info=$(LC_ALL=C gnome-extensions info sysbar@nyaco.cn)
     printf "%s\n" "$info" | grep -q "State: ACTIVE" || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }

@@ -13,6 +13,7 @@ assert(current.position === 'right', `wrong initial position: ${current.position
 call('OpenMenu');
 assert(state().menuOpen, 'menu did not open');
 const settings = new Gio.Settings({schema_id: 'io.github.Nyakooo.SysBar'});
+settings.set_boolean('show-text', false);
 settings.set_string('chart-type', 'cpu');
 settings.set_boolean('show-cpu', false);
 settings.set_boolean('show-fan', true);
@@ -42,6 +43,8 @@ later(4, () => {
                 current = state();
                 assert(current.position === 'right', 'position did not reset');
                 assert(/^(CPU )?\d+%$/.test(current.labels.cpu.text), 'CPU collection did not resume');
+                assert(current.labels.cpu.visible, 'values should remain visible');
+                settings.reset('show-text');
                 print('live panel, history, monitoring and position verified');
                 loop.quit();
             });

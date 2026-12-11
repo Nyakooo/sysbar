@@ -189,7 +189,7 @@ impl Default for MonitorConfig {
             interfaces: Vec::new(),
             mount: "/".into(),
             temperature_sensor: String::new(),
-            intervals: [1, 1, 2, 2, 5, 5, 10, 15],
+            intervals: [2, 2, 2, 2, 5, 5, 10, 15],
         }
     }
 }

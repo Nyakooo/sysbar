@@ -3,6 +3,8 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 import {ExtensionPreferences, gettext as _} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
+import {syncAutostart} from './autostart.js';
+import {canInstallPackage, checkLatestRelease, downloadUpdate} from './updates.js';
 
 export default class SysBarPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
@@ -13,6 +15,12 @@ export default class SysBarPreferences extends ExtensionPreferences {
         const performancePage = new Adw.PreferencesPage({title: _('Performance'), icon_name: 'power-profile-power-saver-symbolic'});
         const aboutPage = new Adw.PreferencesPage({title: _('About'), icon_name: 'help-about-symbolic'});
         const general = new Adw.PreferencesGroup({title: _('General')});
+        const autostart = new Adw.SwitchRow({title: _('Start on login'), subtitle: _('Restore SysBar after signing in, even if it was previously closed')});
+        settings.bind('start-on-login', autostart, 'active', Gio.SettingsBindFlags.DEFAULT);
+        general.add(autostart);
+        const updates = new Adw.SwitchRow({title: _('Automatically check for updates'), subtitle: _('Checks GitHub Releases twice a day while SysBar is running')});
+        settings.bind('check-updates', updates, 'active', Gio.SettingsBindFlags.DEFAULT);
+        general.add(updates);
         const reset = new Adw.ActionRow({title: _('Restore defaults')});
         const resetButton = new Gtk.Button({label: _('Reset'), valign: Gtk.Align.CENTER});
         resetButton.connect('clicked', () => settings.settings_schema.list_keys().forEach(key => settings.reset(key)));
@@ -22,7 +30,8 @@ export default class SysBarPreferences extends ExtensionPreferences {
         for (const [key, title] of [
             ['show-cpu', 'CPU'], ['show-memory', _('Memory')], ['show-temperature', _('CPU temperature')],
             ['show-network', _('Network speed')], ['show-fan', _('Fan speed')], ['show-gpu', 'GPU'], ['show-battery', _('Battery')], ['use-color', _('Color network speeds')],
-            ['binary-units', _('Use binary units')], ['show-icons', _('Show icons')], ['show-text', _('Show values')], ['compact-mode', _('Compact mode')],
+            ['network-aggregate', _('Combine upload and download speeds')],
+            ['binary-units', _('Use binary units')], ['show-icons', _('Show icons')],
         ]) {
             const row = new Adw.SwitchRow({title});
             settings.bind(key, row, 'active', Gio.SettingsBindFlags.DEFAULT);
@@ -36,6 +45,10 @@ export default class SysBarPreferences extends ExtensionPreferences {
             position.selected = positions.indexOf(settings.get_string('panel-position'));
         });
         const changes = [changed];
+        changes.push(settings.connect('changed::start-on-login', () => {
+            try { syncAutostart(settings, this.uuid); }
+            catch (error) { console.warn(`SysBar autostart: ${error.message}`); }
+        }));
         window.connect('close-request', () => { changes.forEach(id => settings.disconnect(id)); return false; });
         group.add(position);
         for (const [key, title, min, max] of [['font-size', _('Font size (0 uses system)'), 0, 16], ['module-spacing', _('Module spacing'), 0, 20], ['percentage-decimals', _('Percentage decimals'), 0, 1]]) {
@@ -125,8 +138,56 @@ export default class SysBarPreferences extends ExtensionPreferences {
         }
         const about = new Adw.PreferencesGroup({title: _('About')});
         aboutPage.add(about);
-        const version = new Adw.ActionRow({title: 'SysBar', subtitle: this.metadata['version-name'] ?? '0.2.0'});
+        const version = new Adw.ActionRow({title: 'SysBar', subtitle: this.metadata['version-name'] ?? '0.3.0'});
         about.add(version);
+        const release = new Adw.ActionRow({title: _('Updates'), subtitle: _('Check GitHub Releases for a newer version')});
+        const check = new Gtk.Button({label: _('Check now'), valign: Gtk.Align.CENTER});
+        const view = new Gtk.LinkButton({uri: 'https://github.com/Nyakooo/sysbar/releases', label: _('View release'), valign: Gtk.Align.CENTER, visible: false});
+        const install = new Gtk.Button({label: _('Download and install'), valign: Gtk.Align.CENTER, visible: false});
+        let releaseDownload = null;
+        const updateCancellable = new Gio.Cancellable();
+        window.connect('close-request', () => { updateCancellable.cancel(); return false; });
+        check.connect('clicked', () => {
+            check.sensitive = false;
+            view.visible = false;
+            install.visible = false;
+            release.subtitle = _('Checking…');
+            checkLatestRelease(this.metadata['version-name'], result => {
+                check.sensitive = true;
+                if (result.status === 'available') {
+                    release.subtitle = _('Update available: %s').replace('%s', result.tag);
+                    view.uri = result.url;
+                    view.visible = true;
+                    releaseDownload = canInstallPackage(this.path) ? result.download : null;
+                    install.visible = !!releaseDownload;
+                } else if (result.status === 'current') {
+                    release.subtitle = _('You have the latest release');
+                } else if (result.status === 'unavailable') {
+                    release.subtitle = _('No published release found or repository is inaccessible');
+                } else {
+                    release.subtitle = _('Could not check for updates');
+                }
+            }, updateCancellable);
+        });
+        install.connect('clicked', () => {
+            if (!releaseDownload) return;
+            install.sensitive = false;
+            release.subtitle = _('Downloading update…');
+            downloadUpdate(releaseDownload, updateCancellable, (error, file) => {
+                install.sensitive = true;
+                try {
+                    if (error) throw error;
+                    Gio.AppInfo.launch_default_for_uri(file.get_uri(), null);
+                    release.subtitle = _('Complete installation in the software installer, then sign out and back in.');
+                } catch (_error) {
+                    release.subtitle = _('Could not download or open the update');
+                }
+            }, (received, total) => {
+                const progress = total > 0 ? `${Math.min(100, Math.floor(received * 100 / total))}%` : `${Math.ceil(received / 1024)} KiB`;
+                release.subtitle = _('Downloading update… %s').replace('%s', progress);
+            });
+        });
+        release.add_suffix(check); release.add_suffix(view); release.add_suffix(install); about.add(release);
         about.add(new Adw.ActionRow({title: _('License'), subtitle: 'MIT'}));
         about.add(new Adw.ActionRow({title: _('Operating system'), subtitle: GLib.get_os_info('PRETTY_NAME') ?? _('Unavailable')}));
         const shellVersion = new Adw.ActionRow({title: _('GNOME Shell'), subtitle: _('Checking…')});

@@ -31,6 +31,78 @@ msgstr "设置"
 msgid "Open System Monitor"
 msgstr "打开系统监视器"
 
+msgid "Quit SysBar"
+msgstr "退出 SysBar"
+
+msgid "Automatically check for updates"
+msgstr "自动检查更新"
+
+msgid "Checks GitHub Releases twice a day while SysBar is running"
+msgstr "SysBar 运行时每天检查两次 GitHub Releases"
+
+msgid "Updates"
+msgstr "软件更新"
+
+msgid "Check GitHub Releases for a newer version"
+msgstr "检查 GitHub Releases 是否有新版本"
+
+msgid "Check now"
+msgstr "立即检查"
+
+msgid "View release"
+msgstr "查看发布版本"
+
+msgid "Update available: %s"
+msgstr "发现新版本：%s"
+
+msgid "You have the latest release"
+msgstr "当前已是最新正式版本"
+
+msgid "No published release found or repository is inaccessible"
+msgstr "没有找到正式发布版本，或无法访问仓库"
+
+msgid "Could not check for updates"
+msgstr "无法检查更新"
+
+msgid "SysBar update available"
+msgstr "SysBar 发现新版本"
+
+msgid "Open the SysBar menu to view the release."
+msgstr "打开 SysBar 菜单以查看发布版本。"
+
+msgid "Download and install update"
+msgstr "下载并安装更新"
+
+msgid "Download and install"
+msgstr "下载并安装"
+
+msgid "Downloading update…"
+msgstr "正在下载更新…"
+
+msgid "Downloading update… %s"
+msgstr "正在下载更新… %s"
+
+msgid "Complete installation in the software installer, then sign out and back in."
+msgstr "请在软件安装器中完成安装，然后注销并重新登录。"
+
+msgid "SysBar update downloaded"
+msgstr "SysBar 更新已下载"
+
+msgid "Could not download or open the update"
+msgstr "无法下载或打开更新"
+
+msgid "Open the release page and install it manually."
+msgstr "请打开发布页面手动安装。"
+
+msgid "Combine upload and download speeds"
+msgstr "合并显示上传和下载速率"
+
+msgid "Start on login"
+msgstr "登录时启动"
+
+msgid "Restore SysBar after signing in, even if it was previously closed"
+msgstr "登录后自动启动 SysBar，包括之前已退出的情况"
+
 msgid "SysBar system monitor"
 msgstr "SysBar 系统监视器"
 
@@ -162,12 +234,6 @@ msgstr "电池供电时降低采样频率"
 
 msgid "Show icons"
 msgstr "显示图标"
-
-msgid "Show values"
-msgstr "显示数值"
-
-msgid "Compact mode"
-msgstr "紧凑模式"
 
 msgid "Module order"
 msgstr "模块顺序"

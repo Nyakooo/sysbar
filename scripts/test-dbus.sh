@@ -7,18 +7,18 @@ exec dbus-run-session -- sh -eu -c '
     if target/debug/sysbar status > /dev/null; then
         echo "status reported a service before startup" >&2; exit 1
     fi
-    target/debug/sysbar doctor | grep -q "available; service idle"
+    target/debug/sysbar doctor | grep "available; service idle" >/dev/null
     target/debug/sysbar serve &
     pid=$!
     trap "kill $pid 2>/dev/null || true" EXIT
     i=0
-    while ! gdbus introspect --session --dest io.github.Nyakooo.SysBar --object-path /io/github/Nyakooo/SysBar >/dev/null 2>&1; do
+    while ! gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner io.github.Nyakooo.SysBar | grep -q true; do
         i=$((i + 1))
         [ "$i" -lt 50 ] || { echo "service did not start" >&2; exit 1; }
         sleep 0.1
     done
     target/debug/sysbar status | grep -q "service is running"
-    target/debug/sysbar doctor | grep -q "available; service running"
+    target/debug/sysbar doctor | grep "available; service running" >/dev/null
     xml=$(mktemp)
     gdbus introspect --xml --session --dest io.github.Nyakooo.SysBar --object-path /io/github/Nyakooo/SysBar > "$xml"
     python3 scripts/check-interface.py interfaces/io.github.Nyakooo.SysBar1.xml "$xml"

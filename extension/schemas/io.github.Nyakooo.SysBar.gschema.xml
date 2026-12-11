@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
   <schema id="io.github.Nyakooo.SysBar" path="/io/github/Nyakooo/SysBar/">
+    <key name="start-on-login" type="b"><default>true</default><summary>Start SysBar on login</summary></key>
+    <key name="check-updates" type="b"><default>true</default><summary>Automatically check GitHub Releases for updates</summary></key>
+    <key name="notified-release" type="s"><default>''</default><summary>Last update notification shown</summary></key>
     <key name="chart-type" type="s"><choices><choice value="network"/><choice value="cpu"/><choice value="memory"/><choice value="disk"/></choices><default>'network'</default><summary>History chart</summary></key>
     <key name="history-seconds" type="i"><range min="30" max="300"/><default>60</default><summary>History duration</summary></key>
     <key name="power-save-mode" type="b"><default>false</default><summary>Reduce sampling frequency</summary></key>
     <key name="reduce-on-lock" type="b"><default>true</default><summary>Reduce sampling while locked</summary></key>
     <key name="reduce-on-battery" type="b"><default>false</default><summary>Reduce sampling on battery</summary></key>
-    <key name="interval-cpu" type="i"><range min="1" max="300"/><default>1</default><summary>cpu refresh interval in seconds</summary></key>
-    <key name="interval-network" type="i"><range min="1" max="300"/><default>1</default><summary>network refresh interval in seconds</summary></key>
+    <key name="interval-cpu" type="i"><range min="1" max="300"/><default>2</default><summary>cpu refresh interval in seconds</summary></key>
+    <key name="interval-network" type="i"><range min="1" max="300"/><default>2</default><summary>network refresh interval in seconds</summary></key>
     <key name="interval-memory" type="i"><range min="1" max="300"/><default>2</default><summary>memory refresh interval in seconds</summary></key>
     <key name="interval-disk-io" type="i"><range min="1" max="300"/><default>2</default><summary>disk-io refresh interval in seconds</summary></key>
     <key name="interval-temperature" type="i"><range min="1" max="300"/><default>5</default><summary>temperature refresh interval in seconds</summary></key>
@@ -28,15 +31,16 @@
     <key name="panel-position" type="s"><choices><choice value="left"/><choice value="center"/><choice value="right"/></choices><default>'right'</default><summary>Panel position</summary></key>
     <key name="module-order" type="as"><default>['cpu', 'memory', 'temperature', 'upload', 'download', 'fan', 'gpu', 'battery']</default><summary>Top bar module order</summary></key>
     <key name="font-size" type="i"><range min="0" max="16"/><default>0</default><summary>Font size; zero follows the theme</summary></key>
-    <key name="module-spacing" type="i"><range min="0" max="20"/><default>6</default><summary>Spacing between modules</summary></key>
+    <key name="module-spacing" type="i"><range min="0" max="20"/><default>2</default><summary>Spacing between modules</summary></key>
+    <key name="compact-mode" type="b"><default>false</default><summary>Legacy compact mode setting</summary></key>
     <key name="percentage-decimals" type="i"><range min="0" max="1"/><default>0</default><summary>Decimal places for percentages</summary></key>
     <key name="show-icons" type="b"><default>true</default><summary>Show icons</summary></key>
     <key name="show-text" type="b"><default>true</default><summary>Show values</summary></key>
-    <key name="compact-mode" type="b"><default>false</default><summary>Use compact spacing</summary></key>
     <key name="show-cpu" type="b"><default>true</default><summary>Show CPU</summary></key>
     <key name="show-memory" type="b"><default>true</default><summary>Show memory</summary></key>
     <key name="show-temperature" type="b"><default>true</default><summary>Show CPU temperature</summary></key>
     <key name="show-network" type="b"><default>true</default><summary>Show network</summary></key>
+    <key name="network-aggregate" type="b"><default>false</default><summary>Show combined upload and download speed</summary></key>
     <key name="show-gpu" type="b"><default>false</default><summary>Show GPU usage</summary></key>
     <key name="show-battery" type="b"><default>false</default><summary>Show battery charge</summary></key>
     <key name="show-fan" type="b"><default>false</default><summary>Show fan speed</summary></key>

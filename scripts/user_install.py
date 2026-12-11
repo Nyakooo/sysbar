@@ -83,6 +83,8 @@ def make_payload(binary, roots_map, temporary):
         "bin/sysbar": (binary.read_bytes(), 0o755),
         f"data/dbus-1/services/{SERVICE}": (service.encode(), 0o644),
         "config/systemd/user/sysbar.service": (unit.encode(), 0o644),
+        "data/applications/io.github.Nyakooo.SysBar.desktop": ((REPO / "packaging/io.github.Nyakooo.SysBar.desktop").read_bytes(), 0o644),
+        "data/icons/hicolor/scalable/apps/io.github.Nyakooo.SysBar.svg": ((REPO / "assets/logo.svg").read_bytes(), 0o644),
     }
     source = REPO / "extension"
     for path in sorted(source.rglob("*")):

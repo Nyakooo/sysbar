@@ -19,6 +19,8 @@ test -f "$ext/schemas/gschemas.compiled"
 test -f "$root/usr/share/glib-2.0/schemas/io.github.Nyakooo.SysBar.gschema.xml"
 test -f "$root/usr/share/dbus-1/services/io.github.Nyakooo.SysBar.service"
 test -f "$root/usr/lib/systemd/user/sysbar.service"
+test -f "$root/usr/share/applications/io.github.Nyakooo.SysBar.desktop"
+test -f "$root/usr/share/icons/hicolor/scalable/apps/io.github.Nyakooo.SysBar.svg"
 glib-compile-schemas --strict --dry-run "$root/usr/share/glib-2.0/schemas"
 GSETTINGS_BACKEND=memory GSETTINGS_SCHEMA_DIR="$ext/schemas" gsettings get io.github.Nyakooo.SysBar show-cpu | grep -qx true
 # Reinstall exercises the package upgrade path without touching the real package database.

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=SysBar
+Comment=Show system metrics in the top bar
+Comment[zh_CN]=在顶栏显示系统监控信息
+Exec=sh -c "gnome-extensions enable sysbar@nyaco.cn && gnome-extensions prefs sysbar@nyaco.cn"
+Icon=io.github.Nyakooo.SysBar
+Terminal=false
+Categories=System;Monitor;
+StartupNotify=false

@@ -18,15 +18,18 @@ trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=Tr
 root="$work/debian/sysbar"
 ext="$root/usr/share/gnome-shell/extensions/sysbar@nyaco.cn"
 mkdir -p "$root/DEBIAN" "$root/usr/bin" "$ext" "$root/usr/share/dbus-1/services" \
-    "$root/usr/lib/systemd/user" "$root/usr/share/glib-2.0/schemas" "$root/usr/share/doc/sysbar" "$work/debian"
+    "$root/usr/lib/systemd/user" "$root/usr/share/glib-2.0/schemas" "$root/usr/share/doc/sysbar" \
+    "$root/usr/share/applications" "$root/usr/share/icons/hicolor/scalable/apps" "$work/debian"
 install -m 755 "$binary" "$root/usr/bin/sysbar"
 cp -R extension/. "$ext/"
 glib-compile-schemas --strict "$ext/schemas"
 install -m 644 extension/schemas/io.github.Nyakooo.SysBar.gschema.xml "$root/usr/share/glib-2.0/schemas/"
 install -m 644 packaging/dbus/io.github.Nyakooo.SysBar.service "$root/usr/share/dbus-1/services/"
 install -m 644 packaging/systemd/sysbar.service "$root/usr/lib/systemd/user/"
+install -m 644 packaging/io.github.Nyakooo.SysBar.desktop "$root/usr/share/applications/"
+install -m 644 assets/logo.svg "$root/usr/share/icons/hicolor/scalable/apps/io.github.Nyakooo.SysBar.svg"
 install -m 644 LICENSE "$root/usr/share/doc/sysbar/copyright"
-install -m 644 README.md README.zh-CN.md docs/INSTALLATION.md "$root/usr/share/doc/sysbar/"
+install -m 644 README.md README.en.md README.zh-CN.md docs/INSTALLATION.md "$root/usr/share/doc/sysbar/"
 cat > "$work/debian/control" <<CONTROL
 Source: sysbar
 Section: utils
@@ -49,7 +52,7 @@ Priority: optional
 Architecture: $arch
 Maintainer: SysBar contributors
 Installed-Size: $installed
-Depends: $shlibs, gnome-shell (>= 50~), gjs, gir1.2-adw-1
+Depends: $shlibs, gnome-shell (>= 50~), gjs, gir1.2-adw-1, gir1.2-soup-3.0
 Homepage: https://github.com/Nyakooo/sysbar
 Description: Lightweight native GNOME system monitor
  SysBar displays live system metrics in the GNOME top bar using a Rust

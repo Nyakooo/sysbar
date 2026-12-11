@@ -21,7 +21,7 @@ export function panelRate(value, binary = false) {
     const units = binary ? ['B', 'Ki', 'Mi', 'Gi', 'Ti'] : ['B', 'K', 'M', 'G', 'T'];
     let unit = 0;
     while (value >= base && unit < units.length - 1) { value /= base; unit++; }
-    return `${value < 10 && unit > 0 ? value.toFixed(1) : Math.round(value)}${units[unit]}`;
+    return `${Math.round(value)}${units[unit]}`;
 }
 
 export function unpackSnapshot(variant) {

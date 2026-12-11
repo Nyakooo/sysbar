@@ -5,7 +5,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const xml = `<node><interface name="io.github.Nyakooo.SysBar.Test">
 <method name="State"><arg type="s" direction="out"/></method>
-<method name="Capture"><arg type="s" direction="in"/></method><method name="OpenMenu"/><method name="CloseMenu"/><method name="Windows"><arg type="s" direction="out"/></method>
+<method name="Capture"><arg type="s" direction="in"/></method><method name="OpenMenu"/><method name="CloseMenu"/><method name="Quit"/><method name="Windows"><arg type="s" direction="out"/></method>
 </interface></node>`;
 
 export default class Probe extends Extension {
@@ -21,7 +21,7 @@ export default class Probe extends Extension {
         const labels = Object.fromEntries(Object.entries(indicator._labels).map(([name, label]) => [name, {text: label.text, visible: label.visible}]));
         const parent = indicator.get_parent();
         const grandparent = parent?.get_parent();
-        return JSON.stringify({present: true, labels, historyCounts: indicator._history.map(series => series.length), menuOpen: indicator.menu.isOpen,
+        return JSON.stringify({present: true, labels, networkIcon: indicator._icons.upload.gicon.get_file().get_basename(), rx: indicator._snapshot?.network_rx_bytes_per_second, tx: indicator._snapshot?.network_tx_bytes_per_second, spacing: indicator._box.get_theme_node().get_length('spacing'), iconSpacing: indicator._modules.cpu.get_theme_node().get_length('spacing'), historyCounts: indicator._history.map(series => series.length), menuOpen: indicator.menu.isOpen,
             position: grandparent === Main.panel._leftBox ? 'left' : grandparent === Main.panel._centerBox ? 'center' : grandparent === Main.panel._rightBox ? 'right' : 'other'});
     }
     CaptureAsync([path], invocation) {
@@ -40,6 +40,7 @@ export default class Probe extends Extension {
     }
     OpenMenu() { Main.panel.statusArea['sysbar@nyaco.cn'].menu.open(); }
     CloseMenu() { Main.panel.statusArea['sysbar@nyaco.cn'].menu.close(); }
+    Quit() { Main.panel.statusArea['sysbar@nyaco.cn']._quitItem.activate(null); }
     disable() {
         Gio.bus_unown_name(this._owner);
         this._object.unexport();

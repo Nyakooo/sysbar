@@ -5,7 +5,7 @@ const proxy = Gio.DBusProxy.new_for_bus_sync(
     'io.github.Nyakooo.SysBar', '/io/github/Nyakooo/SysBar',
     'io.github.Nyakooo.SysBar1', null);
 const call = (name) => proxy.call_sync(name, null, Gio.DBusCallFlags.NONE, 5000, null);
-if (call('GetVersion').deepUnpack()[0] !== '0.2.0') throw Error('unexpected version');
+if (call('GetVersion').deepUnpack()[0] !== '0.3.0') throw Error('unexpected version');
 call('Subscribe');
 const configure = (metrics, interfaces, mount) => proxy.call_sync('SetConfig', new GLib.Variant('(asassaus)', [metrics, interfaces, mount, [1, 1, 2, 2, 5, 5, 10, 15], '']), Gio.DBusCallFlags.NONE, 5000, null);
 if (ARGV[0] === '--disconnect') imports.system.exit(0);

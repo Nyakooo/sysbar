@@ -1,4 +1,5 @@
-.sysbar-panel { spacing: 10px; font-feature-settings: "tnum"; }
+.sysbar-button { padding-left: 3px; padding-right: 3px; }
+.sysbar-panel { spacing: 2px; font-feature-settings: "tnum"; }
 .sysbar-colored .sysbar-upload { color: #8fcaa7; }
 .sysbar-colored .sysbar-download { color: #89b9e6; }
 .sysbar-heading { font-weight: bold; }
@@ -9,6 +10,6 @@
 .sysbar-fill-cpu { background-color: #82b1db; }
 .sysbar-fill-memory { background-color: #8bbca1; }
 .sysbar-fill-disk { background-color: #c7ad74; }
-.sysbar-module { spacing: 2px; }
-.sysbar-module .system-status-icon { icon-size: 14px; }
-.sysbar-compact { spacing: 4px; }
+.sysbar-module { spacing: 1px; }
+.sysbar-module .system-status-icon { icon-size: 12px; }
+.sysbar-module .sysbar-network-icon { icon-size: 10px; }

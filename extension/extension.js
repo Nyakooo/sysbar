@@ -2,6 +2,7 @@ import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
@@ -9,10 +10,13 @@ import {Extension, gettext as _} from 'resource:///org/gnome/shell/extensions/ex
 import {Client} from './client.js';
 import {informationItem, moveIndicator} from './compat.js';
 import {bytes, panelRate, percent} from './formatter.js';
+import {syncAutostart} from './autostart.js';
+import {canInstallPackage, checkLatestRelease, downloadUpdate} from './updates.js';
 
 const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.Button {
     _init(extension, settings) {
         super._init(0.0, 'SysBar', false);
+        this.add_style_class_name('sysbar-button');
         this._extension = extension;
         this._settings = settings;
         this._snapshot = null;
@@ -23,15 +27,16 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
         this._labels = {};
         this._modules = {};
         this._icons = {};
+        this._networkIcons = Object.fromEntries(['upload', 'network'].map(name => [name, new Gio.FileIcon({file: Gio.File.new_for_path(`${extension.path}/icons/${name}-symbolic.svg`)})]));
         for (const key of ['cpu', 'memory', 'temperature', 'upload', 'download', 'fan', 'gpu', 'battery']) {
             const label = new St.Label({text: '—', y_align: Clutter.ActorAlign.CENTER, style_class: `sysbar-${key}`});
             const module = new St.BoxLayout({style_class: 'sysbar-module'});
             let icon;
-            if (['cpu', 'memory', 'temperature', 'fan', 'gpu'].includes(key)) {
+            if (['cpu', 'memory', 'temperature', 'fan', 'gpu', 'upload', 'download'].includes(key)) {
                 const file = Gio.File.new_for_path(`${extension.path}/icons/${key}-symbolic.svg`);
-                icon = new St.Icon({gicon: new Gio.FileIcon({file}), style_class: 'system-status-icon'});
+                icon = new St.Icon({gicon: new Gio.FileIcon({file}), style_class: `system-status-icon${['upload', 'download'].includes(key) ? ' sysbar-network-icon' : ''}`});
             } else {
-                icon = new St.Icon({icon_name: key === 'upload' ? 'go-up-symbolic' : key === 'download' ? 'go-down-symbolic' : 'battery-good-symbolic', style_class: 'system-status-icon'});
+                icon = new St.Icon({icon_name: 'battery-good-symbolic', style_class: 'system-status-icon'});
             }
             module.add_child(icon);
             module.add_child(label);
@@ -111,11 +116,80 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
                 app.launch([], global.create_app_launch_context(0, -1));
         });
         this.menu.addMenuItem(monitor);
+        this._updateItem = new PopupMenu.PopupMenuItem('');
+        this._updateItem.visible = false;
+        this._updateItem.connect('activate', () => {
+            if (this._releaseUrl) Gio.AppInfo.launch_default_for_uri(this._releaseUrl, null);
+        });
+        this.menu.addMenuItem(this._updateItem);
+        this._installItem = new PopupMenu.PopupMenuItem(_('Download and install update'));
+        this._installItem.visible = false;
+        this._installItem.connect('activate', () => {
+            if (!this._releaseDownload) return;
+            this._installItem.setSensitive(false);
+            this._installItem.label.text = _('Downloading update…');
+            downloadUpdate(this._releaseDownload, this._updateCancellable, (error, file) => {
+                this._installItem.setSensitive(true);
+                this._installItem.label.text = _('Download and install update');
+                try {
+                    if (error) throw error;
+                    Gio.AppInfo.launch_default_for_uri(file.get_uri(), null);
+                    Main.notify(_('SysBar update downloaded'), _('Complete installation in the software installer, then sign out and back in.'));
+                } catch (launchError) {
+                    console.warn(`SysBar update: ${launchError.message}`);
+                    Main.notify(_('Could not download or open the update'), _('Open the release page and install it manually.'));
+                }
+            }, (received, total) => {
+                const progress = total > 0 ? `${Math.min(100, Math.floor(received * 100 / total))}%` : `${Math.ceil(received / 1024)} KiB`;
+                this._installItem.label.text = _('Downloading update… %s').replace('%s', progress);
+            });
+        });
+        this.menu.addMenuItem(this._installItem);
+        this._quitItem = new PopupMenu.PopupMenuItem(_('Quit SysBar'));
+        this._quitItem.connect('activate', () => {
+            GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                const shellSettings = new Gio.Settings({schema_id: 'org.gnome.shell'});
+                shellSettings.set_strv('enabled-extensions', shellSettings.get_strv('enabled-extensions').filter(uuid => uuid !== extension.uuid));
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+        this.menu.addMenuItem(this._quitItem);
         this._settingsChanged = settings.connect('changed', () => this._render());
+        this._updateCancellable = new Gio.Cancellable();
+        this._updateSettingsChanged = settings.connect('changed::check-updates', () => {
+            if (settings.get_boolean('check-updates')) this._checkForUpdates();
+        });
+        this._updateTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 15, () => {
+            this._updateTimer = 0;
+            this._checkForUpdates();
+            this._updateTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 12 * 60 * 60, () => {
+                this._checkForUpdates();
+                return GLib.SOURCE_CONTINUE;
+            });
+            return GLib.SOURCE_REMOVE;
+        });
         this._client = new Client(snapshot => { this._snapshot = snapshot; this._render(); if (snapshot && this.menu.isOpen) this._updateHistory(); }, settings, extension.metadata['version-name']);
         this._sessionChanged = Main.sessionMode.connect('updated', () => this._client.setLocked(Main.sessionMode.isLocked));
         this._client.setLocked(Main.sessionMode.isLocked);
         this._render();
+    }
+
+    _checkForUpdates() {
+        if (!this._settings.get_boolean('check-updates')) return;
+        checkLatestRelease(this._extension.metadata['version-name'], result => {
+            if (!this._settings.get_boolean('check-updates')) return;
+            if (result.status !== 'available') return;
+            this._releaseUrl = result.url;
+            this._releaseDownload = canInstallPackage(this._extension.path) ? result.download : null;
+            this._installItem.visible = !!this._releaseDownload;
+            this._updateItem.label.text = _('Update available: %s').replace('%s', result.tag);
+            this._updateItem.visible = true;
+            const notification = `${result.tag}:${result.download ? 'package' : 'release'}`;
+            if (this._settings.get_string('notified-release') !== notification) {
+                Main.notify(_('SysBar update available'), _('Open the SysBar menu to view the release.'));
+                this._settings.set_string('notified-release', notification);
+            }
+        }, this._updateCancellable);
     }
 
     _updateHistory() {
@@ -148,10 +222,18 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
         const down = bytes(s?.network_rx_bytes_per_second, binary, true);
         const decimals = this._settings.get_int('percentage-decimals');
         const values = {cpu: percent(s?.cpu_percent, decimals), memory: percent(mem, decimals), temperature: temp, fan, gpu: percent(s?.gpu_percent, decimals), battery: percent(s?.battery_percent, decimals), upload: panelRate(s?.network_tx_bytes_per_second, binary), download: panelRate(s?.network_rx_bytes_per_second, binary)};
+        const aggregate = this._settings.get_boolean('network-aggregate');
+        if (aggregate)
+            values.upload = Number.isFinite(s?.network_tx_bytes_per_second) && Number.isFinite(s?.network_rx_bytes_per_second)
+                ? panelRate(s.network_tx_bytes_per_second + s.network_rx_bytes_per_second, binary) : '—';
+        const networkIcon = aggregate ? 'network' : 'upload';
+        if (this._networkIcon !== networkIcon) {
+            this._icons.upload.gicon = this._networkIcons[networkIcon];
+            this._networkIcon = networkIcon;
+        }
         const showIcons = this._settings.get_boolean('show-icons');
-        const showText = this._settings.get_boolean('show-text');
         for (const [key, value] of Object.entries(values)) {
-            const prefix = showIcons ? '' : {cpu: 'CPU ', memory: 'RAM ', temperature: '', fan: '', gpu: 'GPU ', battery: '', upload: '↑', download: '↓'}[key];
+            const prefix = showIcons ? '' : {cpu: 'CPU ', memory: 'RAM ', temperature: '', fan: '', gpu: 'GPU ', battery: '', upload: aggregate ? '↕' : '↑', download: '↓'}[key];
             this._labels[key].text = `${prefix}${value}`;
         }
         const defaults = ['cpu', 'memory', 'temperature', 'upload', 'download', 'fan', 'gpu', 'battery'];
@@ -163,15 +245,15 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
             this._lastOrder = orderKey;
         }
         const fontSize = this._settings.get_int('font-size');
-        const spacing = this._settings.get_boolean('compact-mode') ? 4 : this._settings.get_int('module-spacing');
-        const style = `spacing: ${spacing}px;${fontSize ? ` font-size: ${fontSize}px;` : ''}`;
+        const spacing = this._settings.get_int('module-spacing');
+        const style = `spacing: ${spacing}px; font-size: ${fontSize || 12}px;`;
         if (this._box.style !== style) this._box.style = style;
         this._offline.visible = !s;
         for (const key of defaults) {
             const setting = ['upload', 'download'].includes(key) ? 'network' : key;
-            const visible = !!s && this._settings.get_boolean(`show-${setting}`) && (key !== 'fan' || Number.isFinite(s?.fan_rpm)) && (key !== 'gpu' || Number.isFinite(s?.gpu_percent)) && (key !== 'battery' || Number.isFinite(s?.battery_percent));
-            this._modules[key].visible = visible && (showIcons || showText);
-            this._labels[key].visible = visible && showText;
+            const visible = !!s && this._settings.get_boolean(`show-${setting}`) && !(aggregate && key === 'download') && (key !== 'fan' || Number.isFinite(s?.fan_rpm)) && (key !== 'gpu' || Number.isFinite(s?.gpu_percent)) && (key !== 'battery' || Number.isFinite(s?.battery_percent));
+            this._modules[key].visible = visible;
+            this._labels[key].visible = visible;
             this._icons[key].visible = visible && showIcons;
         }
         if (this._settings.get_boolean('use-color'))
@@ -224,6 +306,9 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
     }
 
     destroy() {
+        if (this._updateTimer) GLib.source_remove(this._updateTimer);
+        this._updateCancellable.cancel();
+        this._settings.disconnect(this._updateSettingsChanged);
         Main.sessionMode.disconnect(this._sessionChanged);
         this._client.destroy();
         this._settings.disconnect(this._settingsChanged);
@@ -234,6 +319,12 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
 export default class SysBarExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
+        const updateAutostart = () => {
+            try { syncAutostart(this._settings, this.uuid); }
+            catch (error) { console.warn(`SysBar autostart: ${error.message}`); }
+        };
+        updateAutostart();
+        this._autostartChanged = this._settings.connect('changed::start-on-login', updateAutostart);
         this._indicator = new Indicator(this, this._settings);
         this._placeIndicator();
         this._positionChanged = this._settings.connect('changed::panel-position', () => this._placeIndicator());
@@ -250,6 +341,7 @@ export default class SysBarExtension extends Extension {
     }
 
     disable() {
+        this._settings.disconnect(this._autostartChanged);
         this._settings.disconnect(this._positionChanged);
         this._indicator.destroy();
         this._indicator = null;
