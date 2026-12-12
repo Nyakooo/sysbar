@@ -138,7 +138,7 @@ export default class SysBarPreferences extends ExtensionPreferences {
         }
         const about = new Adw.PreferencesGroup({title: _('About')});
         aboutPage.add(about);
-        const version = new Adw.ActionRow({title: 'SysBar', subtitle: this.metadata['version-name'] ?? '0.3.3'});
+        const version = new Adw.ActionRow({title: 'SysBar', subtitle: this.metadata['version-name'] ?? '0.3.4'});
         about.add(version);
         const release = new Adw.ActionRow({title: _('Updates'), subtitle: _('Check GitHub Releases for a newer version')});
         const check = new Gtk.Button({label: _('Check now'), valign: Gtk.Align.CENTER});

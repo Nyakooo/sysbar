@@ -16,7 +16,7 @@ const service = Gio.DBusExportedObject.wrapJSObject(new TextDecoder().decode(con
         if (++versionCalls === 1)
             invocation.return_dbus_error('io.github.Nyakooo.SysBar.TemporaryError', 'Try again');
         else
-            invocation.return_value(new GLib.Variant('(s)', ['0.3.3']));
+            invocation.return_value(new GLib.Variant('(s)', ['0.3.4']));
     },
     Subscribe() {},
     Unsubscribe() {},
@@ -48,7 +48,7 @@ const owner = Gio.bus_own_name(Gio.BusType.SESSION, name, Gio.BusNameOwnerFlags.
                 recovered = true;
                 loop.quit();
             }
-        }, settings, '0.3.3');
+        }, settings, '0.3.4');
     }, () => loop.quit());
 const timeout = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 6, () => {
     loop.quit();

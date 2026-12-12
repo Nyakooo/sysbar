@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.4
+
+- Improve failure reporting and state synchronization in isolated GNOME integration tests.
+
 ## 0.3.3
 
 - Highlight active upload and download directions in the aggregated network indicator.

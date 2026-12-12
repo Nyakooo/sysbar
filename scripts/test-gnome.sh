@@ -64,7 +64,7 @@ dbus-run-session -- sh -eu -c '
     printf "%s\n" "$state" | grep -q '\''"spacing":0,"iconSpacing":0,"iconWidth":12,"iconGap":0'\'' || { echo "zero icon spacing incorrect: $state"; exit 1; }
     gsettings reset io.github.Nyakooo.SysBar icon-spacing
     gsettings reset io.github.Nyakooo.SysBar module-spacing
-    gjs tests/gnome-network-client.js
+    gjs tests/gnome-network-client.js || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
     gdbus call --session --dest io.github.Nyakooo.SysBar --object-path /io/github/Nyakooo/SysBar --method io.github.Nyakooo.SysBar1.GetSnapshot | grep -q cpu_percent || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
     gjs tests/gnome-probe-client.js || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
     sleep 2

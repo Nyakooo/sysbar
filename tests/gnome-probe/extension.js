@@ -4,7 +4,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const xml = `<node><interface name="io.github.Nyakooo.SysBar.Test">
-<method name="NetworkColors"><arg type="u" direction="in"/><arg type="u" direction="in"/><arg type="s" direction="out"/></method>
+<method name="NetworkDisplay"><arg type="u" direction="in"/><arg type="u" direction="in"/><arg type="s" direction="out"/></method>
 <method name="State"><arg type="s" direction="out"/></method>
 <method name="Capture"><arg type="s" direction="in"/></method><method name="OpenMenu"/><method name="CloseMenu"/><method name="Quit"/><method name="Windows"><arg type="s" direction="out"/></method>
 </interface></node>`;
@@ -15,14 +15,15 @@ export default class Probe extends Extension {
         this._object.export(Gio.DBus.session, '/io/github/Nyakooo/SysBar/Test');
         this._owner = Gio.bus_own_name_on_connection(Gio.DBus.session, 'io.github.Nyakooo.SysBar.Test', Gio.BusNameOwnerFlags.NONE, null, null);
     }
-    NetworkColors(tx, rx) {
+    NetworkDisplay(tx, rx) {
         const indicator = Main.panel.statusArea['sysbar@nyaco.cn'];
         const snapshot = indicator._snapshot;
         try {
             indicator._snapshot = {...snapshot, network_tx_bytes_per_second: tx, network_rx_bytes_per_second: rx};
             indicator._render();
-            return JSON.stringify([indicator._networkUp, indicator._icons.upload].map(icon =>
-                icon.visible ? icon.get_theme_node().get_foreground_color().to_string() : null));
+            const [up, down] = [indicator._networkUp, indicator._icons.upload].map(icon =>
+                icon.visible ? icon.get_theme_node().get_foreground_color().to_string() : null);
+            return JSON.stringify({up, down, text: indicator._labels.upload.text});
         } finally {
             indicator._snapshot = snapshot;
             indicator._render();

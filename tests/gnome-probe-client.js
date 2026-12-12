@@ -41,14 +41,13 @@ later(4, () => {
             settings.set_string('panel-position', 'right');
             const deadline = GLib.get_monotonic_time() + 8 * GLib.USEC_PER_SEC;
             GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
-                current = state();
-                if (!/^(CPU )?\d+%$/.test(current.labels.cpu.text)) {
-                    if (GLib.get_monotonic_time() < deadline)
-                        return GLib.SOURCE_CONTINUE;
-                    printerr('CPU collection did not resume');
-                    imports.system.exit(1);
-                }
                 try {
+                    current = state();
+                    if (!/^(CPU )?\d+%$/.test(current.labels.cpu.text)) {
+                        if (GLib.get_monotonic_time() < deadline)
+                            return GLib.SOURCE_CONTINUE;
+                        throw Error('CPU collection did not resume');
+                    }
                     assert(current.position === 'right', 'position did not reset');
                     assert(current.labels.cpu.visible, 'values should remain visible');
                     settings.reset('show-text');

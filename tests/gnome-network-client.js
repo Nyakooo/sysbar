@@ -7,34 +7,49 @@ const state = () => JSON.parse(proxy.call_sync('State', null, Gio.DBusCallFlags.
 const assert = (ok, message) => { if (!ok) throw Error(message); };
 const before = state();
 assert(before.networkIcon === 'upload-symbolic.svg' && before.labels.download.visible, 'separate network display missing');
-settings.set_boolean('network-aggregate', true);
-const loop = new GLib.MainLoop(null, false);
-GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, () => {
-    try {
-        const current = state();
-        assert(current.networkIcon === 'network-symbolic.svg' && !current.labels.download.visible, 'combined network display missing');
-        let total = current.rx + current.tx;
-        let unit = 0;
-        while (total >= 1000 && unit < 4) { total /= 1000; unit++; }
-        assert(current.labels.upload.text === `${Math.round(total)}${['B', 'K', 'M', 'G', 'T'][unit]}`, 'combined speed is incorrect');
-        const colors = (tx, rx) => JSON.parse(proxy.call_sync('NetworkColors', new GLib.Variant('(uu)', [tx, rx]),
-            Gio.DBusCallFlags.NONE, 5000, null).deepUnpack()[0]);
-        const [idle, downIdle] = colors(0, 0);
-        const [blue, down] = colors(1000, 1);
-        assert(idle && idle === downIdle && blue && blue !== idle && down === idle, 'upload highlight incorrect');
-        const [up, download] = colors(1, 1000);
-        assert(up === idle && download === blue, 'download highlight incorrect');
-        assert(colors(1000, 1000).every(color => color === blue), 'bidirectional highlight missing');
-        settings.set_boolean('network-aggregate', false);
-        GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
-            const separate = state();
-            if (separate.networkIcon !== 'upload-symbolic.svg' || !separate.labels.download.visible || colors(100, 100)[0] !== null)
-                imports.system.exit(1);
-            print('network aggregate display verified');
-            loop.quit();
-            return GLib.SOURCE_REMOVE;
-        });
-    } catch (error) { printerr(error.message); imports.system.exit(1); }
-    return GLib.SOURCE_REMOVE;
+
+function display(tx, rx) {
+    return JSON.parse(proxy.call_sync('NetworkDisplay', new GLib.Variant('(uu)', [tx, rx]),
+        Gio.DBusCallFlags.NONE, 5000, null).deepUnpack()[0]);
+}
+
+function changeSetting(key, value, ready) {
+    assert(settings.set_boolean(key, value), `cannot set ${key}`);
+    Gio.Settings.sync();
+    const deadline = GLib.get_monotonic_time() + 5 * GLib.USEC_PER_SEC;
+    while (!ready()) {
+        assert(GLib.get_monotonic_time() < deadline, `panel did not apply ${key}=${value}`);
+        GLib.usleep(50000);
+    }
+}
+
+changeSetting('network-aggregate', true, () => {
+    const current = state();
+    return current.networkIcon === 'network-symbolic.svg' && !current.labels.download.visible;
 });
-loop.run();
+const current = state();
+if (!Number.isFinite(current.tx) || !Number.isFinite(current.rx))
+    assert(current.labels.upload.text === '—', 'missing rates should show a dash');
+
+const idle = display(0, 0);
+assert(idle.up && idle.up === idle.down && idle.text === '0B', 'idle display incorrect');
+const upload = display(1000, 99);
+assert(upload.up && upload.up !== idle.up && upload.down === idle.down, 'upload highlight incorrect');
+const download = display(99, 1000);
+assert(download.up === idle.up && download.down === upload.up, 'download highlight incorrect');
+const both = display(1000, 100);
+assert(both.up === upload.up && both.down === upload.up, '10% threshold incorrect');
+assert(display(600000, 400000).text === '1M', 'combined speed is incorrect');
+
+changeSetting('use-color', false, () => {
+    const plain = display(100, 100);
+    return plain.up === idle.up && plain.down === idle.down;
+});
+changeSetting('use-color', true, () => display(100, 100).up === upload.up);
+changeSetting('network-aggregate', false, () => {
+    const separate = state();
+    return separate.networkIcon === 'upload-symbolic.svg' && separate.labels.download.visible;
+});
+const split = display(100, 100);
+assert(split.up === null && split.down === idle.down && split.text === '100B', 'split display did not reset');
+print('network aggregate display verified');
