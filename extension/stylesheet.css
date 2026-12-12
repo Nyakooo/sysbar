@@ -16,3 +16,4 @@
     margin: 0;
 }
 #panel .sysbar-button .sysbar-module .sysbar-network-icon { icon-size: 10px; }
+#panel .sysbar-button .sysbar-module .sysbar-network-icon.sysbar-active { color: #45baff; }

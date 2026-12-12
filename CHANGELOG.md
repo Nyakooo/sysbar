@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3
+
+- Highlight active upload and download directions in the aggregated network indicator.
+
 ## 0.3.2
 
 - Add a separate top bar setting for the gap between icons and values.

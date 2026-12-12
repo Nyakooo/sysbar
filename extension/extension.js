@@ -27,7 +27,7 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
         this._labels = {};
         this._modules = {};
         this._icons = {};
-        this._networkIcons = Object.fromEntries(['upload', 'network'].map(name => [name, new Gio.FileIcon({file: Gio.File.new_for_path(`${extension.path}/icons/${name}-symbolic.svg`)})]));
+        this._networkIcons = Object.fromEntries(['upload', 'network', 'network-up'].map(name => [name, new Gio.FileIcon({file: Gio.File.new_for_path(`${extension.path}/icons/${name}-symbolic.svg`)})]));
         for (const key of ['cpu', 'memory', 'temperature', 'upload', 'download', 'fan', 'gpu', 'battery']) {
             const label = new St.Label({text: '—', y_align: Clutter.ActorAlign.CENTER, style_class: `sysbar-${key}`});
             const module = new St.BoxLayout({style_class: 'sysbar-module'});
@@ -38,7 +38,15 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
             } else {
                 icon = new St.Icon({icon_name: 'battery-good-symbolic', style_class: 'system-status-icon'});
             }
-            module.add_child(icon);
+            if (key === 'upload') {
+                this._networkStack = new St.Widget({layout_manager: new Clutter.BinLayout()});
+                this._networkUp = new St.Icon({gicon: this._networkIcons['network-up'], style_class: icon.style_class});
+                this._networkStack.add_child(icon);
+                this._networkStack.add_child(this._networkUp);
+                module.add_child(this._networkStack);
+            } else {
+                module.add_child(icon);
+            }
             module.add_child(label);
             this._labels[key] = label;
             this._icons[key] = icon;
@@ -230,9 +238,11 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
         const decimals = this._settings.get_int('percentage-decimals');
         const values = {cpu: percent(s?.cpu_percent, decimals), memory: percent(mem, decimals), temperature: temp, fan, gpu: percent(s?.gpu_percent, decimals), battery: percent(s?.battery_percent, decimals), upload: panelRate(s?.network_tx_bytes_per_second, binary), download: panelRate(s?.network_rx_bytes_per_second, binary)};
         const aggregate = this._settings.get_boolean('network-aggregate');
+        const tx = s?.network_tx_bytes_per_second;
+        const rx = s?.network_rx_bytes_per_second;
+        const validRates = Number.isFinite(tx) && Number.isFinite(rx);
         if (aggregate)
-            values.upload = Number.isFinite(s?.network_tx_bytes_per_second) && Number.isFinite(s?.network_rx_bytes_per_second)
-                ? panelRate(s.network_tx_bytes_per_second + s.network_rx_bytes_per_second, binary) : '—';
+            values.upload = validRates ? panelRate(tx + rx, binary) : '—';
         const networkIcon = aggregate ? 'network' : 'upload';
         if (this._networkIcon !== networkIcon) {
             this._icons.upload.gicon = this._networkIcons[networkIcon];
@@ -265,7 +275,18 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
             this._labels[key].visible = visible;
             this._icons[key].visible = visible && showIcons;
         }
-        if (this._settings.get_boolean('use-color'))
+        this._networkStack.visible = this._icons.upload.visible;
+        this._networkUp.visible = aggregate && this._networkStack.visible;
+        const useColor = this._settings.get_boolean('use-color');
+        // Ignore small reverse traffic such as TCP acknowledgements.
+        const threshold = Math.max(tx, rx) * 0.1;
+        for (const [arrow, rate] of [[this._networkUp, tx], [this._icons.upload, rx]]) {
+            if (aggregate && useColor && validRates && rate > 0 && rate >= threshold)
+                arrow.add_style_class_name('sysbar-active');
+            else
+                arrow.remove_style_class_name('sysbar-active');
+        }
+        if (useColor)
             this._box.add_style_class_name('sysbar-colored');
         else
             this._box.remove_style_class_name('sysbar-colored');
