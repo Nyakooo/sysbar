@@ -24,14 +24,19 @@ export function newerRelease(current, tag) {
     return false;
 }
 
-function getBytes(url, cancellable, callback, onProgress = null) {
-    const session = new Soup.Session({timeout: 30, user_agent: 'SysBar'});
+function getBytes(url, cancellable, callback, {onProgress, maxBytes = 20 * 1024 * 1024, timeout = 30, accept} = {}) {
+    const session = new Soup.Session({timeout, user_agent: 'SysBar'});
     const message = Soup.Message.new('GET', url);
+    if (accept) message.request_headers.append('Accept', accept);
     session.send_async(message, GLib.PRIORITY_DEFAULT, cancellable, (source, result) => {
         try {
             const stream = source.send_finish(result);
-            if (message.status_code !== 200)
-                throw new Error(`Download failed (HTTP ${message.status_code})`);
+            if (message.status_code !== 200) {
+                stream.close(null);
+                const error = new Error(`Download failed (HTTP ${message.status_code})`);
+                error.statusCode = message.status_code;
+                throw error;
+            }
             const total = message.response_headers.get_content_length();
             const chunks = [];
             let received = 0;
@@ -48,7 +53,7 @@ function getBytes(url, cancellable, callback, onProgress = null) {
                         return;
                     }
                     received += chunk.length;
-                    if (received > 20 * 1024 * 1024) throw new Error('Download is too large');
+                    if (received > maxBytes) throw new Error('Download is too large');
                     chunks.push(chunk);
                     onProgress?.(received, total);
                     read();
@@ -98,19 +103,15 @@ export function downloadUpdate(download, cancellable, callback, onProgress = nul
                 file.replace_contents(bytes.get_data(), null, false, Gio.FileCreateFlags.PRIVATE, cancellable);
                 callback(null, file);
             } catch (writeError) { callback(writeError); }
-        }, onProgress);
+        }, {onProgress});
     });
 }
 
 export function checkLatestRelease(current, callback, cancellable, url = LATEST_URL) {
-    const session = new Soup.Session({timeout: 15, user_agent: 'SysBar'});
-    const message = Soup.Message.new('GET', url);
-    message.request_headers.append('Accept', 'application/vnd.github+json');
-    session.send_and_read_async(message, GLib.PRIORITY_DEFAULT, cancellable, (source, result) => {
+    getBytes(url, cancellable, (failure, bytes) => {
+        if (failure?.statusCode === 404) { callback({status: 'unavailable'}); return; }
         try {
-            const bytes = source.send_and_read_finish(result);
-            if (message.status_code === 404) { callback({status: 'unavailable'}); return; }
-            if (message.status_code !== 200 || bytes.get_size() > 2 * 1024 * 1024) throw new Error(`HTTP ${message.status_code}`);
+            if (failure) throw failure;
             const release = JSON.parse(new TextDecoder().decode(bytes.get_data()));
             const tag = release.tag_name;
             if (typeof tag !== 'string' || !versionParts(tag) || release.draft || release.prerelease)
@@ -121,5 +122,5 @@ export function checkLatestRelease(current, callback, cancellable, url = LATEST_
         } catch (error) {
             if (!cancellable?.is_cancelled()) callback({status: 'error', error: error.message});
         }
-    });
+    }, {timeout: 15, maxBytes: 2 * 1024 * 1024, accept: 'application/vnd.github+json'});
 }

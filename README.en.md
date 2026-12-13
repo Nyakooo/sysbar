@@ -50,7 +50,7 @@ If GNOME cannot find the extension, sign out and back in, then run the enable co
 
 ## Updates and privacy
 
-SysBar sends no telemetry. While running, the extension checks GitHub Releases by default. You can turn off automatic checks in settings or check manually in the About page.
+SysBar sends no telemetry. By default, the extension checks GitHub Releases once at startup. You can turn off automatic checks in settings or check manually in the About page.
 
 When a newer release is available, a system-installed SysBar can download a DEB for your architecture, show download progress, and verify it against the release's `SHA256SUMS`. Complete installation in the system software installer, then sign out and back in to load the updated extension. For a user-level installation, update manually from the release page.
 

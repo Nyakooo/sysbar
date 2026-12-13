@@ -53,12 +53,22 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
             this._modules[key] = module;
             this._box.add_child(module);
         }
+        this.menu.box.add_style_class_name('sysbar-popup');
         const heading = informationItem();
         heading.add_child(new St.Label({text: _('System Monitor'), x_expand: true, style_class: 'sysbar-heading'}));
         const preferences = new St.Button({child: new St.Icon({icon_name: 'emblem-system-symbolic', style_class: 'popup-menu-icon'}), can_focus: true, accessible_name: _('Preferences')});
         preferences.connect('clicked', () => { this.menu.close(); extension.openPreferences(); });
         heading.add_child(preferences);
         this.menu.addMenuItem(heading);
+        const metrics = new St.BoxLayout({vertical: true});
+        this._scroll = new St.ScrollView({
+            child: metrics,
+            hscrollbar_policy: St.PolicyType.NEVER,
+            vscrollbar_policy: St.PolicyType.AUTOMATIC,
+            overlay_scrollbars: true,
+            clip_to_allocation: true,
+        });
+        this.menu.box.add_child(this._scroll);
         this._rows = {};
         for (const [key, title] of [['cpu', 'CPU'], ['memory', _('Memory')], ['swap', 'Swap'], ['disk', _('Disk')], ['temperature', _('CPU temperature')], ['fan', _('Fan')], ['upload', _('Upload')], ['download', _('Download')], ['battery', _('Battery')], ['gpu', 'GPU']]) {
             const item = informationItem('sysbar-row');
@@ -77,14 +87,14 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
                 content.add_child(track);
             }
             item.add_child(content);
-            this.menu.addMenuItem(item);
+            metrics.add_child(item);
             const details = new St.Label({style_class: 'sysbar-detail', visible: false, width: 280});
             details.clutter_text.ellipsize = 3;
             content.add_child(details);
             this._rows[key] = {item, value, bar, titleLabel, details};
         }
         const chartItem = informationItem('sysbar-row');
-        this._chart = new St.DrawingArea({height: 55, x_expand: true});
+        this._chart = new St.DrawingArea({height: 48, x_expand: true});
         this._history = [[], []];
         this._historyRequest = 0;
         this._chart.connect('repaint', area => {
@@ -115,7 +125,7 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
         chartContent.add_child(this._chartCaption);
         chartContent.add_child(this._chart);
         chartItem.add_child(chartContent);
-        this.menu.addMenuItem(chartItem);
+        metrics.add_child(chartItem);
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         const monitor = new PopupMenu.PopupMenuItem(_('Open System Monitor'));
         monitor.connect('activate', () => {
@@ -127,18 +137,15 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
         this._updateItem = new PopupMenu.PopupMenuItem('');
         this._updateItem.visible = false;
         this._updateItem.connect('activate', () => {
-            if (this._releaseUrl) Gio.AppInfo.launch_default_for_uri(this._releaseUrl, null);
-        });
-        this.menu.addMenuItem(this._updateItem);
-        this._installItem = new PopupMenu.PopupMenuItem(_('Download and install update'));
-        this._installItem.visible = false;
-        this._installItem.connect('activate', () => {
-            if (!this._releaseDownload) return;
-            this._installItem.setSensitive(false);
-            this._installItem.label.text = _('Downloading update…');
+            if (!this._releaseDownload) {
+                Gio.AppInfo.launch_default_for_uri(this._releaseUrl, null);
+                return;
+            }
+            this._updateItem.setSensitive(false);
+            this._updateItem.label.text = _('Downloading update…');
             downloadUpdate(this._releaseDownload, this._updateCancellable, (error, file) => {
-                this._installItem.setSensitive(true);
-                this._installItem.label.text = _('Download and install update');
+                this._updateItem.setSensitive(true);
+                this._updateItem.label.text = this._updateLabel;
                 try {
                     if (error) throw error;
                     Gio.AppInfo.launch_default_for_uri(file.get_uri(), null);
@@ -149,10 +156,10 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
                 }
             }, (received, total) => {
                 const progress = total > 0 ? `${Math.min(100, Math.floor(received * 100 / total))}%` : `${Math.ceil(received / 1024)} KiB`;
-                this._installItem.label.text = _('Downloading update… %s').replace('%s', progress);
+                this._updateItem.label.text = _('Downloading update… %s').replace('%s', progress);
             });
         });
-        this.menu.addMenuItem(this._installItem);
+        this.menu.addMenuItem(this._updateItem);
         this._quitItem = new PopupMenu.PopupMenuItem(_('Quit SysBar'));
         this._quitItem.connect('activate', () => {
             GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
@@ -168,21 +175,19 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
                 this._updateHistory();
         });
         this._updateCancellable = new Gio.Cancellable();
-        this._updateSettingsChanged = settings.connect('changed::check-updates', () => {
-            if (settings.get_boolean('check-updates')) this._checkForUpdates();
-        });
-        this._updateTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 15, () => {
-            this._updateTimer = 0;
-            this._checkForUpdates();
-            this._updateTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 12 * 60 * 60, () => {
+        if (settings.get_boolean('check-updates')) {
+            this._updateTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 15, () => {
+                this._updateTimer = 0;
                 this._checkForUpdates();
-                return GLib.SOURCE_CONTINUE;
+                return GLib.SOURCE_REMOVE;
             });
-            return GLib.SOURCE_REMOVE;
-        });
+        }
         this._client = new Client(snapshot => { this._snapshot = snapshot; this._render(); if (snapshot && this.menu.isOpen) this._updateHistory(); }, settings, extension.metadata['version-name']);
         this.menu.connect('open-state-changed', (_menu, open) => {
-            if (open && this._snapshot) this._updateHistory();
+            if (open) {
+                this._scroll.vadjustment.value = 0;
+                if (this._snapshot) this._updateHistory();
+            }
         });
         this._sessionChanged = Main.sessionMode.connect('updated', () => this._client.setLocked(Main.sessionMode.isLocked));
         this._client.setLocked(Main.sessionMode.isLocked);
@@ -196,8 +201,9 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
             if (result.status !== 'available') return;
             this._releaseUrl = result.url;
             this._releaseDownload = canInstallPackage(this._extension.path) ? result.download : null;
-            this._installItem.visible = !!this._releaseDownload;
-            this._updateItem.label.text = _('Update available: %s').replace('%s', result.tag);
+            const action = this._releaseDownload ? _('Download and install') : _('View release');
+            this._updateLabel = `${action} · ${result.tag}`;
+            this._updateItem.label.text = this._updateLabel;
             this._updateItem.visible = true;
             const notification = `${result.tag}:${result.download ? 'package' : 'release'}`;
             if (this._settings.get_string('notified-release') !== notification) {
@@ -338,7 +344,6 @@ const Indicator = GObject.registerClass(class SysBarIndicator extends PanelMenu.
     destroy() {
         if (this._updateTimer) GLib.source_remove(this._updateTimer);
         this._updateCancellable.cancel();
-        this._settings.disconnect(this._updateSettingsChanged);
         Main.sessionMode.disconnect(this._sessionChanged);
         this._client.destroy();
         this._settings.disconnect(this._settingsChanged);

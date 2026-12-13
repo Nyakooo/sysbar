@@ -11,6 +11,15 @@ cp packaging/io.github.Nyakooo.SysBar.desktop "$test_root/data/applications/"
 chmod 700 "$test_root/runtime"
 cp -r tests/gnome-probe/. "$test_root/data/gnome-shell/extensions/sysbar-test@nyaco.cn/"
 cp -r extension/. "$test_root/data/gnome-shell/extensions/sysbar@nyaco.cn/"
+# Isolate the live shell test from GitHub and count automatic checks.
+updates="$test_root/data/gnome-shell/extensions/sysbar@nyaco.cn/updates.js"
+sed -i 's/export function checkLatestRelease(/function unusedCheckLatestRelease(/' "$updates"
+cat >> "$updates" <<'JS'
+export function checkLatestRelease(_current, callback) {
+    console.log('SysBar test release request');
+    callback({status: 'available', tag: 'v99.0.0', url: RELEASES_URL});
+}
+JS
 glib-compile-schemas --strict "$test_root/data/gnome-shell/extensions/sysbar@nyaco.cn/schemas"
 cat > "$test_root/data/dbus-1/services/io.github.Nyakooo.SysBar.service" <<SERVICE
 [D-BUS Service]
@@ -76,11 +85,15 @@ dbus-run-session -- sh -eu -c '
         gdbus call --session --dest io.github.Nyakooo.SysBar.Test --object-path /io/github/Nyakooo/SysBar/Test --method io.github.Nyakooo.SysBar.Test.CloseMenu >/dev/null
         gsettings reset io.github.Nyakooo.SysBar module-spacing
     fi
+    gsettings set io.github.Nyakooo.SysBar check-updates false
+    sleep 1
+    gsettings set io.github.Nyakooo.SysBar check-updates true
     gnome-extensions prefs sysbar@nyaco.cn
     sleep 3
     windows=$(gdbus call --session --dest io.github.Nyakooo.SysBar.Test --object-path /io/github/Nyakooo/SysBar/Test --method io.github.Nyakooo.SysBar.Test.Windows)
     printf "%s\n" "$windows"
     printf "%s\n" "$windows" | grep -qi SysBar || { echo "preferences window missing"; cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
+    [ "$(grep -c "SysBar test release request" "$XDG_RUNTIME_DIR/shell.log")" = 1 ] || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
     service_pid=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.GetConnectionUnixProcessID io.github.Nyakooo.SysBar | sed -n "s/.*uint32 \([0-9][0-9]*\).*/\1/p")
     [ -n "$service_pid" ] && [ "$(readlink -f "/proc/$service_pid/exe")" = "$(pwd)/target/debug/sysbar" ] || { echo "unexpected service process"; exit 1; }
     kill "$service_pid"
@@ -88,6 +101,10 @@ dbus-run-session -- sh -eu -c '
     new_pid=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.GetConnectionUnixProcessID io.github.Nyakooo.SysBar | sed -n "s/.*uint32 \([0-9][0-9]*\).*/\1/p")
     [ "$service_pid" != "$new_pid" ] || { echo "service did not restart"; exit 1; }
     gjs tests/gnome-probe-client.js || { cat "$XDG_RUNTIME_DIR/shell.log"; exit 1; }
+    gdbus call --session --dest io.github.Nyakooo.SysBar.Test --object-path /io/github/Nyakooo/SysBar/Test --method io.github.Nyakooo.SysBar.Test.Overflow
+    sleep 1
+    gdbus call --session --dest io.github.Nyakooo.SysBar.Test --object-path /io/github/Nyakooo/SysBar/Test --method io.github.Nyakooo.SysBar.Test.Scroll
+    sleep 1
     gdbus call --session --dest io.github.Nyakooo.SysBar.Test --object-path /io/github/Nyakooo/SysBar/Test --method io.github.Nyakooo.SysBar.Test.Quit
     sleep 2
     info=$(LC_ALL=C gnome-extensions info sysbar@nyaco.cn)

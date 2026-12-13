@@ -18,7 +18,7 @@ export default class SysBarPreferences extends ExtensionPreferences {
         const autostart = new Adw.SwitchRow({title: _('Start on login'), subtitle: _('Restore SysBar after signing in, even if it was previously closed')});
         settings.bind('start-on-login', autostart, 'active', Gio.SettingsBindFlags.DEFAULT);
         general.add(autostart);
-        const updates = new Adw.SwitchRow({title: _('Automatically check for updates'), subtitle: _('Checks GitHub Releases twice a day while SysBar is running')});
+        const updates = new Adw.SwitchRow({title: _('Automatically check for updates'), subtitle: _('Checks GitHub Releases once when SysBar starts')});
         settings.bind('check-updates', updates, 'active', Gio.SettingsBindFlags.DEFAULT);
         general.add(updates);
         const reset = new Adw.ActionRow({title: _('Restore defaults')});
@@ -138,28 +138,32 @@ export default class SysBarPreferences extends ExtensionPreferences {
         }
         const about = new Adw.PreferencesGroup({title: _('About')});
         aboutPage.add(about);
-        const version = new Adw.ActionRow({title: 'SysBar', subtitle: this.metadata['version-name'] ?? '0.3.4'});
+        const version = new Adw.ActionRow({title: 'SysBar', subtitle: this.metadata['version-name'] ?? '0.3.5'});
         about.add(version);
         const release = new Adw.ActionRow({title: _('Updates'), subtitle: _('Check GitHub Releases for a newer version')});
-        const check = new Gtk.Button({label: _('Check now'), valign: Gtk.Align.CENTER});
-        const view = new Gtk.LinkButton({uri: 'https://github.com/Nyakooo/sysbar/releases', label: _('View release'), valign: Gtk.Align.CENTER, visible: false});
-        const install = new Gtk.Button({label: _('Download and install'), valign: Gtk.Align.CENTER, visible: false});
-        let releaseDownload = null;
+        const action = new Gtk.Button({label: _('Check now'), valign: Gtk.Align.CENTER});
+        let available = null;
         const updateCancellable = new Gio.Cancellable();
         window.connect('close-request', () => { updateCancellable.cancel(); return false; });
-        check.connect('clicked', () => {
-            check.sensitive = false;
-            view.visible = false;
-            install.visible = false;
+        action.connect('clicked', () => {
+            if (available) {
+                if (available.download) {
+                    install(available.download);
+                } else {
+                    Gio.AppInfo.launch_default_for_uri(available.url, null);
+                    available = null;
+                    action.label = _('Check now');
+                }
+                return;
+            }
+            action.sensitive = false;
             release.subtitle = _('Checking…');
             checkLatestRelease(this.metadata['version-name'], result => {
-                check.sensitive = true;
+                action.sensitive = true;
                 if (result.status === 'available') {
                     release.subtitle = _('Update available: %s').replace('%s', result.tag);
-                    view.uri = result.url;
-                    view.visible = true;
-                    releaseDownload = canInstallPackage(this.path) ? result.download : null;
-                    install.visible = !!releaseDownload;
+                    available = {url: result.url, download: canInstallPackage(this.path) ? result.download : null};
+                    action.label = available.download ? _('Download and install') : _('View release');
                 } else if (result.status === 'current') {
                     release.subtitle = _('You have the latest release');
                 } else if (result.status === 'unavailable') {
@@ -169,12 +173,13 @@ export default class SysBarPreferences extends ExtensionPreferences {
                 }
             }, updateCancellable);
         });
-        install.connect('clicked', () => {
-            if (!releaseDownload) return;
-            install.sensitive = false;
+        function install(download) {
+            action.sensitive = false;
             release.subtitle = _('Downloading update…');
-            downloadUpdate(releaseDownload, updateCancellable, (error, file) => {
-                install.sensitive = true;
+            downloadUpdate(download, updateCancellable, (error, file) => {
+                action.sensitive = true;
+                available = null;
+                action.label = _('Check now');
                 try {
                     if (error) throw error;
                     Gio.AppInfo.launch_default_for_uri(file.get_uri(), null);
@@ -186,8 +191,9 @@ export default class SysBarPreferences extends ExtensionPreferences {
                 const progress = total > 0 ? `${Math.min(100, Math.floor(received * 100 / total))}%` : `${Math.ceil(received / 1024)} KiB`;
                 release.subtitle = _('Downloading update… %s').replace('%s', progress);
             });
-        });
-        release.add_suffix(check); release.add_suffix(view); release.add_suffix(install); about.add(release);
+        }
+        release.add_suffix(action);
+        about.add(release);
         about.add(new Adw.ActionRow({title: _('License'), subtitle: 'MIT'}));
         about.add(new Adw.ActionRow({title: _('Operating system'), subtitle: GLib.get_os_info('PRETTY_NAME') ?? _('Unavailable')}));
         const shellVersion = new Adw.ActionRow({title: _('GNOME Shell'), subtitle: _('Checking…')});

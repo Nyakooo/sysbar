@@ -50,7 +50,7 @@ gnome-extensions enable sysbar@nyaco.cn
 
 ## 更新与隐私
 
-SysBar 不发送遥测数据。扩展默认在运行时检查 GitHub Releases，可在设置中关闭，也可在“关于”页面手动检查。
+SysBar 不发送遥测数据。扩展默认在每次启动时检查一次 GitHub Releases，可在设置中关闭，也可在“关于”页面手动检查。
 
 系统级安装发现新版本后，可下载匹配架构的 DEB 并根据 Release 的 `SHA256SUMS` 校验，然后在系统软件安装器中完成安装。下载时显示进度；更新后注销并重新登录，以加载新版扩展。用户级安装可从发布页面手动更新。
 

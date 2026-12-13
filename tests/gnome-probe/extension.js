@@ -1,3 +1,5 @@
+import St from 'gi://St';
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import Shell from 'gi://Shell';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -6,7 +8,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 const xml = `<node><interface name="io.github.Nyakooo.SysBar.Test">
 <method name="NetworkDisplay"><arg type="u" direction="in"/><arg type="u" direction="in"/><arg type="s" direction="out"/></method>
 <method name="State"><arg type="s" direction="out"/></method>
-<method name="Capture"><arg type="s" direction="in"/></method><method name="OpenMenu"/><method name="CloseMenu"/><method name="Quit"/><method name="Windows"><arg type="s" direction="out"/></method>
+<method name="Capture"><arg type="s" direction="in"/></method><method name="OpenMenu"/><method name="CloseMenu"/><method name="Overflow"/><method name="Scroll"/><method name="Quit"/><method name="Windows"><arg type="s" direction="out"/></method>
 </interface></node>`;
 
 export default class Probe extends Extension {
@@ -59,7 +61,31 @@ export default class Probe extends Extension {
     }
     OpenMenu() { Main.panel.statusArea['sysbar@nyaco.cn'].menu.open(); }
     CloseMenu() { Main.panel.statusArea['sysbar@nyaco.cn'].menu.close(); }
-    Quit() { Main.panel.statusArea['sysbar@nyaco.cn']._quitItem.activate(null); }
+    Overflow() {
+        const indicator = Main.panel.statusArea['sysbar@nyaco.cn'];
+        if (!indicator._updateItem.visible || !indicator._updateItem.label.text.includes('v99.0.0'))
+            throw Error('Missing release action');
+        for (let i = 0; i < 40; i++)
+            indicator._scroll.child.add_child(new St.Label({text: 'Extra metric', height: 30}));
+        this.OpenMenu();
+    }
+    _quitTarget() {
+        const item = Main.panel.statusArea['sysbar@nyaco.cn']._quitItem;
+        const [x, y] = item.get_transformed_position();
+        const [width, height] = item.get_transformed_size();
+        const target = global.stage.get_actor_at_pos(Clutter.PickMode.REACTIVE, x + width / 2, y + height / 2);
+        if (!target || !item.contains(target) || y + height > global.stage.height)
+            throw Error(`Quit unreachable at ${x},${y} (${width}x${height})`);
+        return item;
+    }
+    Scroll() {
+        this._quitTarget();
+        const adjustment = Main.panel.statusArea['sysbar@nyaco.cn']._scroll.vadjustment;
+        adjustment.value = adjustment.upper - adjustment.page_size;
+        if (adjustment.value <= 0)
+            throw Error('Overflowing metrics cannot scroll');
+    }
+    Quit() { this._quitTarget().activate(null); }
     disable() {
         Gio.bus_unown_name(this._owner);
         this._object.unexport();

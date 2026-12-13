@@ -9,7 +9,7 @@ assert(!newerRelease('0.2.0', 'v0.1.9'), 'older version');
 assert(!newerRelease('0.2.0', 'v0.3.0-beta'), 'prerelease version');
 assert(canInstallPackage('/usr/share/gnome-shell/extensions/sysbar@nyaco.cn'), 'system install can update');
 assert(!canInstallPackage('/home/user/.local/share/gnome-shell/extensions/sysbar@nyaco.cn'), 'user install must not offer system update');
-const cases = [['incomplete', 'available'], ['new', 'available'], ['same', 'current'], ['old', 'current'], ['missing', 'unavailable'], ['bad', 'error'], ['prerelease', 'error']];
+const cases = [['incomplete', 'available'], ['new', 'available'], ['same', 'current'], ['old', 'current'], ['missing', 'unavailable'], ['oversized', 'error'], ['bad', 'error'], ['prerelease', 'error']];
 const loop = new GLib.MainLoop(null, false);
 const cancellable = new Gio.Cancellable();
 function next() {

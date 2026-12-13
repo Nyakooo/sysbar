@@ -37,8 +37,8 @@ msgstr "退出 SysBar"
 msgid "Automatically check for updates"
 msgstr "自动检查更新"
 
-msgid "Checks GitHub Releases twice a day while SysBar is running"
-msgstr "SysBar 运行时每天检查两次 GitHub Releases"
+msgid "Checks GitHub Releases once when SysBar starts"
+msgstr "SysBar 启动时仅检查一次 GitHub Releases"
 
 msgid "Updates"
 msgstr "软件更新"

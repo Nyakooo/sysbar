@@ -58,7 +58,9 @@ jobs:
           sha256sum ./*.deb > SHA256SUMS
           cat > RELEASE-NOTES.md <<'NOTES'
           ## What's included
-          This maintenance release contains no user-facing application changes. It improves the reliability and failure reporting of isolated GNOME integration tests.
+          - Keep Quit visible on small screens with a compact, scrollable metrics area.
+          - Check for updates once at startup or manually from About. Show one update action for the available release.
+          - Stop reading release metadata when it exceeds 2 MiB.
 
           ## Installation
           Download the DEB matching your architecture and install it with `sudo apt install ./sysbar_<version>_<architecture>.deb`. In your GNOME session, sign out and back in, then enable the extension with `gnome-extensions enable sysbar@nyaco.cn` if necessary. Existing installations should also sign out and back in after upgrading.

@@ -20,6 +20,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(contents)
             return
+        if self.path == '/oversized':
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b' ' * (2 * 1024 * 1024 + 1))
+            # Keep the response open until the client rejects it without EOF.
+            self.connection.settimeout(4)
+            try:
+                if not self.connection.recv(1):
+                    self.server.rejected_early.set()
+            except ConnectionResetError:
+                self.server.rejected_early.set()
+            except TimeoutError:
+                pass
+            return
         releases = {
             '/incomplete': {'tag_name': 'v0.3.0', 'assets': []},
             '/new': {'tag_name': 'v0.3.0', 'assets': [{'name': 'sysbar_0.3.0_amd64.deb'}, {'name': 'sysbar_0.3.0_arm64.deb'}, {'name': 'SHA256SUMS'}]},
@@ -39,12 +53,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 with http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:
+    server.rejected_early = threading.Event()
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
         with tempfile.TemporaryDirectory() as cache:
             subprocess.run(['gjs', '-m', 'tests/update-client.js', f'http://127.0.0.1:{server.server_port}'],
                            env={**os.environ, 'XDG_CACHE_HOME': cache}, check=True)
+            assert server.rejected_early.wait(1), 'metadata reader waited for EOF beyond the size limit'
     finally:
         server.shutdown()
         thread.join()

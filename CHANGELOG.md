@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.5
+
+- Keep Quit visible on small screens with compact spacing and a scrollable metrics area.
+- Check for updates once at startup or on demand and show a single update action.
+- Stop reading release metadata when it exceeds 2 MiB.
+
 ## 0.3.4
 
 - Improve failure reporting and state synchronization in isolated GNOME integration tests.

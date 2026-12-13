@@ -2,9 +2,13 @@
 .sysbar-panel { spacing: 2px; font-feature-settings: "tnum"; }
 .sysbar-colored .sysbar-upload { color: #8fcaa7; }
 .sysbar-colored .sysbar-download { color: #89b9e6; }
+.sysbar-popup { font-size: 0.94em; }
+.sysbar-popup .popup-menu-item { padding-top: 6px; padding-bottom: 6px; }
+.sysbar-popup .sysbar-row { padding-top: 4px; padding-bottom: 4px; }
+.sysbar-detail { font-size: 0.94em; }
 .sysbar-heading { font-weight: bold; }
 .sysbar-row { min-width: 280px; spacing: 24px; }
-.sysbar-metric { spacing: 5px; }
+.sysbar-metric { spacing: 3px; }
 .sysbar-track { height: 4px; width: 280px; border-radius: 2px; background-color: rgba(128, 128, 128, 0.18); }
 .sysbar-fill { height: 4px; border-radius: 2px; }
 .sysbar-fill-cpu { background-color: #82b1db; }
