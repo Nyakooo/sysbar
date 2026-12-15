@@ -1,4 +1,4 @@
-.PHONY: build test check test-dbus test-gnome test-package test-user-install install uninstall package benchmark
+.PHONY: build test check test-dbus test-gnome test-package test-user-install install uninstall package benchmark benchmark-gnome
 
 build:
 	cargo build --release --locked
@@ -9,6 +9,7 @@ test:
 check:
 	./scripts/check-extension.sh
 	python3 tests/test-updates.py
+	python3 tests/test-benchmark.py
 	python3 tests/test-installer.py
 	cargo fmt --check
 	cargo clippy --locked --all-targets -- -D warnings
@@ -37,3 +38,6 @@ test-user-install:
 
 benchmark: build
 	./scripts/benchmark.py
+
+benchmark-gnome: build
+	python3 scripts/benchmark_gnome.py $(BENCH_ARGS)

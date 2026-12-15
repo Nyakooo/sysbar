@@ -64,7 +64,7 @@ sysbar sensors     # 列出可用传感器
 sysbar interfaces  # 列出网络接口
 ```
 
-`make benchmark` 仅测量采集器，不包含 GNOME Shell 的额外开销；尚未完成长期性能验收。更多信息见[开发说明](docs/DEVELOPMENT.md)、[架构](docs/ARCHITECTURE.md)和[性能说明](docs/PERFORMANCE.md)。
+`make benchmark` 单独测量采集器。`make benchmark-gnome` 在隔离的 GNOME Shell 中测量空闲、每秒刷新和打开历史面板时的资源占用，生成 `dist/benchmark-gnome.md`。长期性能验收尚未完成。更多信息见[开发说明](docs/DEVELOPMENT.md)、[架构](docs/ARCHITECTURE.md)和[性能说明](docs/PERFORMANCE.md)。
 
 ## 许可证
 

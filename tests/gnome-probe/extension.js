@@ -7,7 +7,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const xml = `<node><interface name="io.github.Nyakooo.SysBar.Test">
 <method name="NetworkDisplay"><arg type="u" direction="in"/><arg type="u" direction="in"/><arg type="s" direction="out"/></method>
-<method name="State"><arg type="s" direction="out"/></method>
+<method name="HideOverview"/><method name="State"><arg type="s" direction="out"/></method>
 <method name="Capture"><arg type="s" direction="in"/></method><method name="OpenMenu"/><method name="CloseMenu"/><method name="Overflow"/><method name="Scroll"/><method name="Quit"/><method name="Windows"><arg type="s" direction="out"/></method>
 </interface></node>`;
 
@@ -31,6 +31,7 @@ export default class Probe extends Extension {
             indicator._render();
         }
     }
+    HideOverview() { Main.overview.hide(); }
     State() {
         const indicator = Main.panel.statusArea['sysbar@nyaco.cn'];
         if (!indicator)
@@ -42,7 +43,7 @@ export default class Probe extends Extension {
         const iconGap = label.x - icon.x - iconWidth;
         const parent = indicator.get_parent();
         const grandparent = parent?.get_parent();
-        return JSON.stringify({present: true, labels, networkIcon: indicator._icons.upload.gicon.get_file().get_basename(), rx: indicator._snapshot?.network_rx_bytes_per_second, tx: indicator._snapshot?.network_tx_bytes_per_second, spacing: indicator._box.get_theme_node().get_length('spacing'), iconSpacing: indicator._modules.cpu.get_theme_node().get_length('spacing'), iconWidth, iconGap, historyCounts: indicator._history.map(series => series.length), menuOpen: indicator.menu.isOpen,
+        return JSON.stringify({present: true, sampled: indicator._snapshot?.sampled_at_boot_microseconds, labels, networkIcon: indicator._icons.upload.gicon.get_file().get_basename(), rx: indicator._snapshot?.network_rx_bytes_per_second, tx: indicator._snapshot?.network_tx_bytes_per_second, spacing: indicator._box.get_theme_node().get_length('spacing'), iconSpacing: indicator._modules.cpu.get_theme_node().get_length('spacing'), iconWidth, iconGap, historyCounts: indicator._history.map(series => series.length), menuOpen: indicator.menu.isOpen,
             position: grandparent === Main.panel._leftBox ? 'left' : grandparent === Main.panel._centerBox ? 'center' : grandparent === Main.panel._rightBox ? 'right' : 'other'});
     }
     CaptureAsync([path], invocation) {

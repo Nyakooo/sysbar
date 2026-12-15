@@ -64,7 +64,7 @@ sysbar sensors     # List available sensors
 sysbar interfaces  # List network interfaces
 ```
 
-`make benchmark` measures the collector only and excludes GNOME Shell overhead. Long-term performance acceptance has not been completed. See the [development guide](docs/DEVELOPMENT.md), [architecture](docs/ARCHITECTURE.md), and [performance notes](docs/PERFORMANCE.md).
+`make benchmark` measures the collector alone. `make benchmark-gnome` measures idle, 1 Hz and open-menu usage in an isolated Shell and writes `dist/benchmark-gnome.md`. Long-term performance acceptance has not been completed. See the [development guide](docs/DEVELOPMENT.md), [architecture](docs/ARCHITECTURE.md), and [performance notes](docs/PERFORMANCE.md).
 
 ## License
 
